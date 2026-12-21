@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 5 done (logs module). Version 0.1.0, not released.**
+**Phase 6 done (maintenance module). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -22,7 +22,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit network interfaces`, `network ports` | Implemented |
 | `syskit services list` (`--all`), `services failed`, `services status <unit>` | Implemented |
 | `syskit logs errors`, `logs service <unit>` (`-n/--lines`) | Implemented |
-| Maintenance, security modules | Planned (see phases) |
+| `syskit maintenance check` (apt only) | Implemented |
+| Security module | Planned (see phases) |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
@@ -30,7 +31,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 ```
 Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc
 src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
-src/format.rs         shared human formatting (bytes, durations, aligned tables)
+src/format.rs         shared formatting (bytes, durations, UTC times, aligned tables)
 src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors,
                       stderr of successful runs forwarded as warnings)
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
@@ -126,6 +127,22 @@ cargo run -- system info --json
   stays one argument. An unknown unit gives an empty list, as journalctl does.
   `logs errors` is `--priority=err --boot` (emerg..err, current boot); `-n/--lines`
   (default 50, minimum 1) limits entries to the most recent ones.
+- **maintenance check** only simulates: `apt-get --simulate -o Debug::NoLocking=true
+  dist-upgrade|autoremove`, parsing `Inst`/`Remv` lines. It never runs `apt update`, takes
+  no lock and needs no root; dpkg status was verified unchanged after a run. `dist-upgrade`
+  (not `upgrade`) is simulated so held-back upgrades needing new packages are counted;
+  packages it would newly install have `current: null`. An upgrade is `security` when any
+  origin suite ends in `-security`. Installed count comes from `dpkg-query`
+  (`db:Status-Abbrev` = `ii`). On systems without `apt-get`/`dpkg-query` it exits 1 with
+  "supports apt-based systems (Debian, Ubuntu) only".
+- **Package list age** is the newest mtime in `/var/lib/apt/lists`. apt sets these to the
+  repository's publication time, so it is reported as "newest index is X old", not as the
+  time of the last `apt update` (which apt does not record reliably).
+- **Reboot required** reflects `/var/run/reboot-required` (+ `.pkgs`), written by Ubuntu
+  and by Debian packages such as `update-notifier-common`/`unattended-upgrades`. Without
+  those, Debian never creates it, so `false` means "not flagged", not "certainly not needed".
+- **Output**: `print` in `main.rs` writes to stdout explicitly and treats a closed pipe
+  (`syskit ... | head`) as success; `println!` used to panic there.
 - `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
   such as journalctl's "not seeing messages from other users" are not hidden.
 - Mount points that cannot be read (e.g. Docker mounts as non-root) are skipped with one
@@ -156,8 +173,7 @@ update this file.
 3. ~~**network**: `interfaces` (`ip -json address`), `ports` (`ss -H -tuln -p`).~~ Done.
 4. ~~**services**: `list`, `failed`, `status <unit>` via `systemctl`.~~ Done.
 5. ~~**logs**: `errors` (`journalctl -p err -b`), `service <unit>`.~~ Done.
-6. **maintenance**: `check` (upgradable packages via simulated apt, `/var/run/reboot-required`,
-   autoremovable packages via `apt-get -s autoremove`). Debian/Ubuntu only.
+6. ~~**maintenance**: `check` (upgradable, autoremovable, reboot required). apt only.~~ Done.
 7. **security**: `audit` (selected `sshd_config` settings, UFW and fail2ban status when
    readable, UID 0 accounts). Each check reports `pass` / `warn` / `skipped (needs root)`.
 8. **First mutating commands**: `services start|stop|restart <unit>` with confirmation.
@@ -181,7 +197,9 @@ MVP = phases 1–7 (read-only) plus packaging.
 ## Known limitations
 
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
-  `services list|failed|status`, `logs errors|service`.
+  `services list|failed|status`, `logs errors|service`, `maintenance check`.
+- `maintenance check` results are only as fresh as the last `apt update`, which syskit
+  never runs. Running-kernel vs. installed-kernel comparison is not implemented.
 - Reading system logs needs root or membership in `systemd-journal`/`adm`; otherwise
   journalctl fails ("insufficient permissions") and syskit exits 1 with that message.
 - "Analyze log files" (plain files under /var/log) is still undefined and not implemented.
@@ -195,6 +213,20 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 6: maintenance module; broken-pipe fix
+- Added `syskit maintenance check` and `exec::exists`; moved `utc_time` to `format.rs`.
+- Fixed a panic when stdout is closed early (`| head`), found during verification; it
+  affected every command. Regression test `closed_stdout_pipe_is_not_an_error` failed
+  before the fix and passes after.
+- Changed the list-age wording after finding that apt list mtimes are publication times.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  65 passed (44 unit, 21 integration) on CachyOS (no apt: error path) and in
+  `rust:1-bookworm` (apt present). In Debian 12 and Ubuntu 22.04 as `nobody`: before
+  `apt update` lists reported as none; after it, upgradable counts matched
+  `apt-get -s dist-upgrade` (18 and 2, all security), a package marked auto showed as
+  autoremovable, a created `/var/run/reboot-required(.pkgs)` was reported, dpkg status
+  unchanged, piping into `head` exited cleanly; removal clean.
 
 ### 2026-12-21 — Phase 5: logs module
 - Added `syskit logs errors` and `logs service <unit>` with `-n/--lines`.

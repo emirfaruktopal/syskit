@@ -272,3 +272,35 @@ fn logs_rejects_zero_lines() {
         Some(2)
     );
 }
+
+#[test]
+fn maintenance_check_reports_or_rejects_non_apt_systems() {
+    let apt = std::path::Path::new("/usr/bin/apt-get").exists();
+    if !apt {
+        let out = syskit(&["maintenance", "check"]);
+        assert_eq!(out.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("apt-based systems"), "{stderr}");
+        return;
+    }
+    let value = json(&["maintenance", "check", "--json"]);
+    assert_eq!(value["package_manager"], "apt");
+    assert!(value["installed_packages"].as_u64().unwrap() > 0);
+    assert!(value["upgradable"].is_array());
+    assert!(value["autoremovable"].is_array());
+    assert!(value["reboot_required"].is_boolean());
+}
+
+#[test]
+fn closed_stdout_pipe_is_not_an_error() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_syskit"))
+        .args(["disk", "mounts", "--all", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("failed to run syskit");
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}

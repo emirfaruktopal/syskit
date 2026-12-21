@@ -32,9 +32,26 @@ pub fn run(program: &str, args: &[&str], package: &str) -> Result<String, String
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Whether `program` is an executable file in some `PATH` directory.
+pub fn exists(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|dir| {
+            std::fs::metadata(dir.join(program))
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_programs_on_path() {
+        assert!(exists("sh"));
+        assert!(!exists("syskit-no-such-command"));
+    }
 
     #[test]
     fn returns_stdout_and_passes_args_verbatim() {

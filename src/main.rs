@@ -2,11 +2,13 @@ mod disk;
 mod exec;
 mod format;
 mod logs;
+mod maintenance;
 mod network;
 mod services;
 mod system;
 
 use std::fmt::Display;
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -44,6 +46,9 @@ enum Module {
     /// systemd journal entries
     #[command(subcommand)]
     Logs(LogsCmd),
+    /// Package updates and system maintenance checks (apt-based systems)
+    #[command(subcommand)]
+    Maintenance(MaintenanceCmd),
 }
 
 #[derive(Subcommand)]
@@ -107,6 +112,12 @@ enum LogsCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum MaintenanceCmd {
+    /// Report upgradable and autoremovable packages and pending reboot (changes nothing)
+    Check,
+}
+
 #[derive(clap::Args)]
 struct LinesArg {
     /// Number of most recent entries to show
@@ -115,13 +126,20 @@ struct LinesArg {
 }
 
 fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
-    if json {
-        let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
-        println!("{text}");
+    let text = if json {
+        serde_json::to_string_pretty(report).map_err(|e| e.to_string())? + "\n"
     } else {
-        print!("{report}");
+        report.to_string()
+    };
+    let mut stdout = io::stdout().lock();
+    match stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush())
+    {
+        // A closed pipe (e.g. `syskit ... | head`) means the reader has what it wanted.
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(format!("cannot write output: {e}")),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -141,6 +159,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Logs(LogsCmd::Service { unit, lines }) => {
             print(&logs::service(&unit, lines.lines)?, cli.json)
         }
+        Module::Maintenance(MaintenanceCmd::Check) => print(&maintenance::check()?, cli.json),
     }
 }
 
