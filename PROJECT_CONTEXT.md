@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.1.0 released (phases 1–9). Phases 10–11 (terminal UI with service actions) done on master. Phase 12: 0.2.0 prepared (version, changelog, package verified); not yet tagged or released.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
+**0.2.0 released (phases 1–12).** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
 
 | Feature | Status |
 |---|---|
@@ -25,8 +25,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit maintenance check` (apt only) | Implemented |
 | `syskit security audit` | Implemented |
 | `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
-| `syskit ui` / `syskit` in a terminal: dashboard | Implemented (unreleased) |
-| Service start/stop/restart from the UI (root, confirmation dialog) | Implemented (unreleased) |
+| `syskit ui` / `syskit` in a terminal: dashboard | Implemented (0.2.0) |
+| Service start/stop/restart from the UI (root, confirmation dialog) | Implemented (0.2.0) |
 
 ## Architecture
 
@@ -238,7 +238,7 @@ update this file.
 9. ~~Release 0.1.0: man page, Debian changelog, CI, tag and GitHub release.~~ Done.
 10. ~~**Terminal UI** (read-only): tabs per module, refresh, service status and logs.~~ Done.
 11. ~~Service start/stop/restart from the UI with a confirmation dialog (root only).~~ Done.
-12. Release 0.2.0. Prepared; tag `v0.2.0` and GitHub release still to do.
+12. ~~Release 0.2.0.~~ Done.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -285,6 +285,18 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Phase 12: 0.2.0 released
+- Removed the `Co-Authored-By: Claude` trailer from the two phase 11/12 commits
+  (rewritten as `5f061a9` and `be374ad`, same trees) and force-pushed `master`, at the
+  owner's request: the trailer listed Claude as a GitHub contributor. Commits carry no such
+  trailer from now on.
+- CI run 50846859033 on `be374ad` passed (test and deb jobs). Tagged that commit as
+  `v0.2.0` (annotated) and published the GitHub release with the CI-built
+  `syskit_0.2.0_amd64.deb` and `SHA256SUMS`.
+- Verification: the CI-built package passed `sha256sum -c`, installed in Debian 12,
+  reported 0.2.0 and was removed cleanly; the release assets were downloaded again and
+  `sha256sum -c` passed.
 
 ### 2026-12-21 — Phase 12 (part): 0.2.0 release preparation
 - Version 0.2.0 in `Cargo.toml`/`Cargo.lock`, man page header and a new
