@@ -1,54 +1,128 @@
 # syskit
 
-A lightweight command-line toolkit for Linux system administrators.
+A system administration toolkit and terminal dashboard for Linux servers, written in Rust.
 
-> Early development: all modules (`system`, `disk`, `network`, `services`, `logs`, `maintenance`, `security`) have read-only commands. Only `services start|stop|restart` change the system; they require root and ask for confirmation (or `--yes`).
+`syskit` gathers what you usually check with a dozen tools (`df`, `ip`, `ss`, `systemctl`, `journalctl`, `apt`, `sshd -T`) under one command, as readable tables or as JSON for scripts. Running it without arguments opens a terminal dashboard (`ratatui`) with a tab for every module. It is read-only by default: the only commands that change the system are `services start`, `stop` and `restart`, which require root and ask for confirmation. It ships as a single binary in a `.deb` package with no maintainer scripts and stores no data.
 
-## Usage
+## Requirements
 
-Run `syskit` in a terminal for an interactive dashboard (tabs for every module; arrow keys,
-`Enter`/`l` on a service for its status/logs, `r` refresh, `q` quit). The dashboard only reads.
+| Module | Needs | Notes |
+| :--- | :--- | :--- |
+| `system`, `disk`, `security` | Nothing | Read `/proc`, `/etc` and `statvfs` directly; `security` uses `sshd -T` when OpenSSH is installed |
+| `network` | `iproute2` (`ip`, `ss`) | Recommended by the package |
+| `services` | systemd | Not pulled in by the package; without it the commands give a clear error |
+| `logs` | systemd journal | System logs need root or membership in `systemd-journal` or `adm` |
+| `maintenance` | `apt-get`, `dpkg-query` | Debian and Ubuntu only; apt is only simulated |
 
-```bash
-syskit              # interactive UI (same as: syskit ui)
-syskit --help
-syskit system info
-syskit system info --json
-syskit disk usage
-syskit disk inodes
-syskit disk mounts --all
-syskit network interfaces
-syskit network ports
-syskit services list
-syskit services failed
-syskit services status ssh
-sudo syskit services restart ssh
-syskit logs errors
-syskit logs service ssh -n 100
-syskit maintenance check
-sudo syskit security audit
+Checks that only root can perform (effective SSH settings, empty passwords) are reported as skipped instead of failing.
+
+## Installation
+
+### From a package
+
+Packages for Debian 12+ and Ubuntu 22.04+ (`amd64`) are published on the [Releases](https://github.com/emirfaruktopal/syskit/releases) page.
+
+1. Download `syskit_<version>_amd64.deb` and `SHA256SUMS` from the [latest release](https://github.com/emirfaruktopal/syskit/releases/latest) (under Assets).
+2. Open a terminal in the folder they were saved to and run:
+
+```sh
+sha256sum -c SHA256SUMS
+sudo apt install ./syskit_*_amd64.deb
 ```
 
-See `man syskit` (or [`man/syskit.1`](man/syskit.1)) for every command and option.
+Release 0.1.0 has the command-line modules; the terminal dashboard (`syskit ui`) is on `master` and will be in the next release.
 
-## Build
+### From source
 
-```bash
+```sh
+git clone https://github.com/emirfaruktopal/syskit.git
+cd syskit
 cargo build --release
+./target/release/syskit
 ```
 
-## Debian package
+To build the `.deb` yourself (needs `dpkg-deb` and `objdump`, so a Debian or Ubuntu system or container):
 
-Requires `dpkg-deb` and `objdump`, so build on Debian/Ubuntu (or in a container):
-
-```bash
+```sh
 DEB_MAINTAINER="Name <email>" scripts/build-deb.sh
 sudo apt install ./target/debian/syskit_*.deb
 ```
 
-Release builds also bump the version in `packaging/changelog`; the script stops if it does
-not match `Cargo.toml`.
+Build on the oldest release you want to support: the package's `libc6` dependency is taken from the build machine.
+
+### Updating
+
+Download the newer `.deb` and install it the same way; `apt` replaces the old version.
+
+### Uninstalling
+
+```sh
+sudo apt remove syskit
+```
+
+The package creates no files outside its own and syskit stores no data, so nothing is left behind.
+
+## Modules
+
+- **System:** Hostname, OS, kernel, uptime, load average, CPU model and thread count, memory and swap.
+- **Disk:** Size, used and available space and inode use per filesystem, and mounted filesystems. Pseudo filesystems and repeated sources (bind mounts, btrfs subvolumes) are hidden unless `--all` is given.
+- **Network:** Interfaces with state, MAC, MTU and addresses; listening TCP and UDP sockets with their process when visible.
+- **Services:** Running, failed or pending services (all of them with `--all`), and the state, main PID and unit file of one service. `start`, `stop` and `restart` show the current state, ask `[y/N]`, refuse to run without a terminal unless `--yes` is given, and print the state before and after.
+- **Logs:** Errors (priority `err` and worse) from the current boot and the last entries of one service, with times in UTC.
+- **Maintenance:** Installed package count, age of the newest package index, upgradable packages with security updates marked, autoremovable packages and whether a reboot is required. `apt update` is never run.
+- **Security:** `PermitRootLogin`, `PasswordAuthentication` and `PermitEmptyPasswords` from `sshd -T`, ufw configuration, fail2ban state, extra UID 0 accounts, empty passwords, members of `sudo`/`admin`, and the modes of `/etc/shadow`, `/etc/passwd` and `/etc/group`. Each check is `pass`, `warn`, `info` or `skipped`; the command always exits 0.
+- **Dashboard:** Every module in one full-screen view. Failed units, audit warnings and errors are shown in red, and warnings that commands print appear in the status line. It only reads.
+
+## CLI Usage
+
+```sh
+syskit                                    # Open the terminal dashboard (same as: syskit ui)
+syskit system info                        # OS, kernel, uptime, CPU and memory summary
+syskit disk usage [--all]                 # Space per filesystem
+syskit disk inodes [--all]                # Inodes per filesystem
+syskit disk mounts [--all]                # Mounted filesystems and options
+syskit network interfaces                 # Interfaces and addresses
+syskit network ports                      # Listening TCP and UDP sockets
+syskit services list [--all]              # Active, failed or pending services
+syskit services failed                    # Failed services
+syskit services status ssh                # State of one service
+sudo syskit services restart ssh [--yes]  # Also start and stop; asks for confirmation
+syskit logs errors [-n 50]                # Recent errors from the current boot
+syskit logs service ssh [-n 50]           # Recent journal entries of one service
+syskit maintenance check                  # Updates, autoremove candidates, reboot required
+sudo syskit security audit                # Read-only security checks
+syskit --json <module> <command>          # Any command as JSON (sizes in bytes, times in UTC)
+```
+
+Exit codes: `0` success, `1` runtime error (printed as `syskit: error: ...`), `2` usage error. Without a terminal, `syskit` with no command is still a usage error, so scripts are not affected by the dashboard. See `man syskit` (or [`man/syskit.1`](man/syskit.1)) for every option.
+
+## Keybindings
+
+| Key / Action | Description |
+| :--- | :--- |
+| `←` / `→`, `Tab` / `Shift+Tab`, `1`–`7` | Switch tab |
+| `↑` / `↓`, `j` / `k` | Move the cursor |
+| `PgUp` / `PgDn`, `Home` / `End`, `g` / `G` | Move by a page, to the top or to the bottom |
+| `Enter` (Services tab) | Show the selected service's status |
+| `l` (Services tab) | Show the selected service's last 200 journal entries |
+| `Esc` | Close the status or log view |
+| `r` | Reload the current tab |
+| `q`, `Ctrl+C` | Quit |
+
+Tabs load when first opened and on `r`; they are not refreshed automatically.
+
+## Contributing
+
+Contributions are welcome. Before opening a pull request, run:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+CI runs the same checks, then builds and install-tests the `.deb` on Debian 12. A release bumps the version in both `Cargo.toml` and `packaging/changelog`; `scripts/build-deb.sh` stops if they differ.
 
 ## License
 
-MIT
+[MIT License](LICENSE)
