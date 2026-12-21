@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.1.0 released (phases 1–9). Phases 10–11 (terminal UI with service actions) done on master, unreleased.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
+**0.1.0 released (phases 1–9). Phases 10–11 (terminal UI with service actions) done on master. Phase 12: 0.2.0 prepared (version, changelog, package verified); not yet tagged or released.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
 
 | Feature | Status |
 |---|---|
@@ -238,7 +238,7 @@ update this file.
 9. ~~Release 0.1.0: man page, Debian changelog, CI, tag and GitHub release.~~ Done.
 10. ~~**Terminal UI** (read-only): tabs per module, refresh, service status and logs.~~ Done.
 11. ~~Service start/stop/restart from the UI with a confirmation dialog (root only).~~ Done.
-12. Release 0.2.0.
+12. Release 0.2.0. Prepared; tag `v0.2.0` and GitHub release still to do.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -285,6 +285,20 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Phase 12 (part): 0.2.0 release preparation
+- Version 0.2.0 in `Cargo.toml`/`Cargo.lock`, man page header and a new
+  `packaging/changelog` entry (terminal UI, service actions in the UI); README release note
+  updated.
+- Verification: `cargo fmt --check`, `cargo clippy --locked --all-targets -D warnings`
+  clean; `cargo test --locked` 91 passed (65 unit, 26 integration) on CachyOS; `groff -man
+  -ww` no warnings. `scripts/build-deb.sh` in `rust:1-bookworm` built
+  `syskit_0.2.0_amd64.deb` (about 575 KB, `Depends: libc6 (>= 2.34)`); lintian on
+  Debian 12 reports no tags; installed in `debian:bookworm`: `--version` 0.2.0,
+  `system info` ran as `nobody`, packaged changelog starts with 0.2.0, bare `syskit`
+  without a terminal exits 2, `syskit ui` exits 1, `dpkg -r` removed `/usr/bin/syskit`.
+  Not run: CI for these commits (not pushed), Ubuntu install, the UI from the installed
+  package (the same code was driven in phase 11).
 
 ### 2026-12-21 — Phase 11: service actions in the terminal UI
 - Added `s`/`t`/`R` (start/stop/restart) and `a` (all units) on the UI's Services tab,

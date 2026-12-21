@@ -30,7 +30,7 @@ sha256sum -c SHA256SUMS
 sudo apt install ./syskit_*_amd64.deb
 ```
 
-Release 0.1.0 has the command-line modules; the terminal dashboard (`syskit ui`) is on `master` and will be in the next release.
+Release 0.2.0 adds the terminal dashboard (`syskit ui`) to the command-line modules of 0.1.0.
 
 ### From source
 

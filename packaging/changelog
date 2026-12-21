@@ -1,3 +1,13 @@
+syskit (0.2.0) unstable; urgency=medium
+
+  * Terminal dashboard: syskit ui, or syskit without arguments in a
+    terminal. One tab per module; service status and journal views.
+  * Start, stop and restart services from the dashboard: root only, with
+    a confirmation dialog. The Services tab can show all units.
+  * Without a terminal, syskit without arguments is still a usage error.
+
+ -- Emir <linuxgundem@protonmail.com>  Mon, 21 Dec 2026 16:23:31 +0000
+
 syskit (0.1.0) unstable; urgency=medium
 
   * Initial release.
