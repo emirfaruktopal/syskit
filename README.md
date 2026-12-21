@@ -25,6 +25,8 @@ syskit maintenance check
 sudo syskit security audit
 ```
 
+See `man syskit` (or [`man/syskit.1`](man/syskit.1)) for every command and option.
+
 ## Build
 
 ```bash
@@ -39,6 +41,9 @@ Requires `dpkg-deb` and `objdump`, so build on Debian/Ubuntu (or in a container)
 DEB_MAINTAINER="Name <email>" scripts/build-deb.sh
 sudo apt install ./target/debian/syskit_*.deb
 ```
+
+Release builds also bump the version in `packaging/changelog`; the script stops if it does
+not match `Cargo.toml`.
 
 ## License
 

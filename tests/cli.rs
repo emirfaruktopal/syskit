@@ -358,3 +358,30 @@ fn service_change_help_marks_it_as_changing_the_system() {
         assert!(line.contains("changes the system"), "{line}");
     }
 }
+
+/// Every command listed by `--help` must be documented in the man page.
+#[test]
+fn man_page_documents_every_command() {
+    let man = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/man/syskit.1"))
+        .expect("man/syskit.1");
+    let commands = |args: &[&str]| -> Vec<String> {
+        let help = String::from_utf8(syskit(args).stdout).unwrap();
+        help.split("Commands:\n")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .take_while(|l| l.starts_with("  "))
+            .filter_map(|l| l.split_whitespace().next())
+            .filter(|c| *c != "help")
+            .map(String::from)
+            .collect()
+    };
+    let modules = commands(&["--help"]);
+    assert!(modules.len() >= 7, "{modules:?}");
+    for module in modules {
+        for command in commands(&[&module, "--help"]) {
+            let entry = format!("syskit {module} {command}");
+            assert!(man.contains(&entry), "man page lacks '{entry}'");
+        }
+    }
+}

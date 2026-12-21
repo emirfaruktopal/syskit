@@ -1,0 +1,9 @@
+syskit (0.1.0) unstable; urgency=medium
+
+  * Initial release.
+  * Read-only commands: system info; disk usage, inodes, mounts; network
+    interfaces, ports; services list, failed, status; logs errors, service;
+    maintenance check (apt); security audit. All support --json.
+  * services start, stop, restart: require root and confirmation (or --yes).
+
+ -- Emir <linuxgundem@protonmail.com>  Mon, 21 Dec 2026 13:00:00 +0000

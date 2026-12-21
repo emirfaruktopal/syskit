@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 8 done (first commands that change the system). Version 0.1.0, not released.**
+**Phase 9 in progress: release 0.1.0 prepared (man page, Debian changelog, CI workflow); not yet tagged or published.**
 
 | Feature | Status |
 |---|---|
@@ -37,6 +37,9 @@ src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear err
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
 tests/cli.rs          integration tests that run the built binary
 scripts/build-deb.sh  builds the .deb with dpkg-deb
+man/syskit.1          man page (roff), installed gzipped
+packaging/changelog   Debian changelog; its version must match Cargo.toml
+.github/workflows/ci.yml  fmt, clippy, tests, man lint; builds and install-tests the .deb
 ```
 
 Each command returns a report struct that implements `serde::Serialize` (JSON) and
@@ -61,10 +64,16 @@ Exit codes: `0` success, `1` runtime error (message on stderr as `syskit: error:
 
 ### Packaging
 
-- `scripts/build-deb.sh` stages `usr/bin/syskit` and `usr/share/doc/syskit/copyright`,
+- `scripts/build-deb.sh` stages `usr/bin/syskit`, `usr/share/doc/syskit/copyright`,
+  `usr/share/doc/syskit/changelog.gz` and `usr/share/man/man1/syskit.1.gz`,
   generates `DEBIAN/control` (version from `Cargo.toml`, architecture from `dpkg`,
   `libc6` minimum version read from the binary's GLIBC symbols) and runs
-  `dpkg-deb --root-owner-group --build`.
+  `dpkg-deb --root-owner-group --build`. It stops if the first version in
+  `packaging/changelog` differs from `Cargo.toml` (a release bumps both).
+- lintian (Debian 12) reports no tags for the package.
+- The man page is written by hand; the integration test
+  `man_page_documents_every_command` fails when a command listed by `--help` has no
+  `syskit <module> <command>` entry in it.
 - No maintainer scripts (`postinst`/`prerm`): installing changes nothing outside the
   package's own files, and removal leaves no user data behind because syskit stores none.
 - Build on the oldest release you support, because the `libc6` dependency comes from the
@@ -203,7 +212,8 @@ update this file.
 6. ~~**maintenance**: `check` (upgradable, autoremovable, reboot required). apt only.~~ Done.
 7. ~~**security**: `audit` (SSH, ufw, fail2ban, accounts, key file modes).~~ Done.
 8. ~~**First mutating commands**: `services start|stop|restart <unit>` with confirmation.~~ Done.
-9. Release 0.1.0: man page, CI, package published.
+9. Release 0.1.0: ~~man page, Debian changelog, CI~~ done; tag `v0.1.0` and GitHub
+   release with the `.deb` still to do.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -239,10 +249,23 @@ MVP = phases 1–7 (read-only) plus packaging.
 - `inodes` shows `-` for filesystems without a fixed inode count (btrfs, vfat).
 - FUSE mounts such as AppImages are not filtered and show as 100% used (read-only images).
 - A hung network mount (e.g. unreachable NFS) blocks `disk usage`/`inodes`, as with `df`.
-- `.deb` build is verified on Debian 12 (amd64) only; Ubuntu not yet tested.
-- No CI.
+- `.deb` is built on Debian 12 (amd64) only; installs were tested on Debian 12 and
+  Ubuntu 22.04. No arm64 package.
+- CI (`.github/workflows/ci.yml`) has not run on GitHub yet; the same commands pass locally.
+  The workflow builds the `.deb` as an artifact but does not publish releases.
 
 ## Development history
+
+### 2026-12-21 — Phase 9 (part): release preparation
+- Added `man/syskit.1`, `packaging/changelog`, `.github/workflows/ci.yml`; the package now
+  ships the man page and changelog; package description updated; `repository` in
+  `Cargo.toml`; test that the man page lists every command.
+- Verification: `cargo fmt --check`, `cargo clippy --locked --all-targets -D warnings`
+  clean; `cargo test --locked` 78 passed (53 unit, 25 integration) on CachyOS and in
+  `rust:1-bookworm`; the man-page test failed as expected when an entry was removed;
+  `groff -man -ww` reports no warnings; lintian on Debian 12 reports no tags (it first
+  reported `no-changelog`, fixed by `packaging/changelog`); build-deb refuses a changelog
+  version that differs from `Cargo.toml`. Not run: the CI workflow itself (not pushed yet).
 
 ### 2026-12-21 — Phase 8: services start/stop/restart
 - Added `syskit services start|stop|restart <unit> [--yes]` with the confirmation flow

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Lint man page
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq groff
+          out=$(groff -man -Tutf8 -ww -z man/syskit.1 2>&1)
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+
+  deb:
+    needs: test
+    runs-on: ubuntu-latest
+    # Build on the oldest supported release: the package's libc6 dependency comes from it.
+    container: rust:1-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build package
+        env:
+          DEB_MAINTAINER: Emir <linuxgundem@protonmail.com>
+        run: scripts/build-deb.sh
+      - name: Install, run and remove
+        run: |
+          dpkg -i target/debian/syskit_*.deb
+          syskit --version
+          syskit system info
+          dpkg-deb -c target/debian/syskit_*.deb | grep -q 'usr/share/man/man1/syskit.1.gz'
+          dpkg -r syskit
+          test ! -e /usr/bin/syskit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syskit-deb
+          path: target/debian/*.deb
+          if-no-files-found: error

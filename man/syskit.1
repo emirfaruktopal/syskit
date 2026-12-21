@@ -1,0 +1,186 @@
+.TH SYSKIT 1 "2026-12-21" "syskit 0.1.0" "User Commands"
+.SH NAME
+syskit \- Linux system administration toolkit
+.SH SYNOPSIS
+.B syskit
+.RB [ \-\-json ]
+.I module command
+.RI [ options ]
+.br
+.B syskit
+.RB [ \-h | \-\-help | \-V | \-\-version ]
+.SH DESCRIPTION
+.B syskit
+collects system, disk, network, service, log, package and security information
+under one command.
+Output is human-readable text by default, or JSON with
+.BR \-\-json .
+.PP
+All commands are read-only except
+.BR "services start" ,
+.B stop
+and
+.BR restart ,
+which change the system, require root and ask for confirmation.
+Read-only commands never require root; checks that need root report themselves as
+skipped instead.
+.PP
+Every module and command accepts
+.B \-\-help
+for a short usage summary.
+.SH GLOBAL OPTIONS
+.TP
+.B \-\-json
+Print machine-readable JSON instead of text.
+Sizes are in bytes, durations in seconds, times in UTC.
+.TP
+.BR \-h ", " \-\-help
+Print help.
+.TP
+.BR \-V ", " \-\-version
+Print the version.
+.SH COMMANDS
+.SS system
+.TP
+.B syskit system info
+Hostname, operating system, kernel, architecture, uptime, load average, CPU model and
+thread count, memory and swap use.
+.SS disk
+Pseudo filesystems (tmpfs, proc, overlay, squashfs and similar) and repeated sources
+such as bind mounts and btrfs subvolumes are hidden unless
+.B \-\-all
+is given.
+.TP
+.B syskit disk usage \fR[\fB\-\-all\fR]
+Size, used and available space and use percentage per filesystem.
+.TP
+.B syskit disk inodes \fR[\fB\-\-all\fR]
+Inode totals and use per filesystem.
+Filesystems without a fixed inode count (btrfs, vfat) show \(lq\-\(rq.
+.TP
+.B syskit disk mounts \fR[\fB\-\-all\fR]
+Mounted filesystems with source, type and options.
+.SS network
+Requires
+.BR ip (8)
+and
+.BR ss (8)
+from the iproute2 package.
+.TP
+.B syskit network interfaces
+Interfaces with state, MAC address, MTU and IP addresses.
+.TP
+.B syskit network ports
+Listening TCP and UDP sockets.
+Process names are shown only for sockets the caller may inspect.
+.SS services
+Requires systemd.
+.TP
+.B syskit services list \fR[\fB\-\-all\fR]
+Services that are active, failed or have a pending job;
+.B \-\-all
+adds inactive and not-found services.
+.TP
+.B syskit services failed
+Failed services.
+.TP
+.BI "syskit services status " unit
+State, unit file state, main PID and unit file path of one service.
+Exits with status 1 if the unit does not exist.
+.TP
+.BI "syskit services start " unit " \fR[\fB\-\-yes\fR]"
+.PD 0
+.TP
+.BI "syskit services stop " unit " \fR[\fB\-\-yes\fR]"
+.TP
+.BI "syskit services restart " unit " \fR[\fB\-\-yes\fR]"
+.PD
+Change the state of a service.
+These commands require root.
+They show the current state and ask for confirmation; only
+.B y
+or
+.B yes
+proceeds.
+If standard input is not a terminal they refuse to run unless
+.B \-\-yes
+is given.
+The state and main PID before and after are printed.
+.SS logs
+Reads the systemd journal; system logs require root or membership in the
+.B systemd\-journal
+or
+.B adm
+group.
+.TP
+.B syskit logs errors \fR[\fB\-n\fR \fIN\fR]
+The last
+.I N
+entries (default 50) of priority err or more severe from the current boot.
+.TP
+.BI "syskit logs service " unit " \fR[\fB\-n\fR \fIN\fR]"
+The last
+.I N
+entries (default 50) of one unit.
+.SS maintenance
+.TP
+.B syskit maintenance check
+Installed package count, age of the newest package index, upgradable packages
+(security updates marked), automatically removable packages and whether a reboot is
+flagged in
+.IR /var/run/reboot\-required .
+apt is only simulated: nothing is installed or removed and the package lists are not
+refreshed, so results are as current as the last
+.BR "apt update" .
+Supported on apt-based systems (Debian, Ubuntu) only.
+.SS security
+.TP
+.B syskit security audit
+Read-only checks reported as
+.BR pass ,
+.BR warn ,
+.B info
+or
+.BR skipped :
+effective SSH settings (root login, password and empty-password authentication;
+needs root), ufw configuration, fail2ban service state, extra UID 0 accounts, accounts
+with an empty password (needs root), members of the sudo and admin groups, and the
+permissions of
+.IR /etc/shadow ,
+.I /etc/passwd
+and
+.IR /etc/group .
+Always exits with status 0; warnings are part of the report.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Runtime error, for example a missing tool, missing permission, unknown unit or a
+declined confirmation.
+The message is printed to standard error as
+.RB \(lq "syskit: error: ..." \(rq.
+.TP
+.B 2
+Usage error (unknown command or invalid option).
+.SH EXAMPLES
+.EX
+syskit system info
+syskit disk usage \-\-json
+syskit logs service ssh \-n 100
+sudo syskit security audit
+sudo syskit services restart ssh
+.EE
+.SH SEE ALSO
+.BR df (1),
+.BR ip (8),
+.BR ss (8),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR apt\-get (8),
+.BR sshd_config (5)
+.SH BUGS
+Report bugs at
+.UR https://github.com/emirfaruktopal/syskit/issues
+.UE .

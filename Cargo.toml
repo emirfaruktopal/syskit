@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Linux system administration toolkit"
 license = "MIT"
+repository = "https://github.com/emirfaruktopal/syskit"
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
