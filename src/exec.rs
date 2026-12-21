@@ -32,6 +32,11 @@ pub fn run(program: &str, args: &[&str], package: &str) -> Result<String, String
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+pub fn is_root() -> bool {
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    unsafe { libc::geteuid() == 0 }
+}
+
 /// Whether `program` is an executable file in some `PATH` directory.
 pub fn exists(program: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;

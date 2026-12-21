@@ -34,6 +34,49 @@ pub struct Status {
     pub unit_file: Option<String>,
 }
 
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    Start,
+    Stop,
+    Restart,
+}
+
+impl Action {
+    pub fn verb(self) -> &'static str {
+        match self {
+            Action::Start => "start",
+            Action::Stop => "stop",
+            Action::Restart => "restart",
+        }
+    }
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct State {
+    pub active_state: String,
+    pub sub_state: String,
+    pub main_pid: Option<u32>,
+}
+
+impl From<&Status> for State {
+    fn from(s: &Status) -> Self {
+        State {
+            active_state: s.active_state.clone(),
+            sub_state: s.sub_state.clone(),
+            main_pid: s.main_pid,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct Change {
+    pub unit: String,
+    pub action: Action,
+    pub before: State,
+    pub after: State,
+}
+
 fn systemctl(args: &[&str]) -> Result<String, String> {
     exec::run("systemctl", args, "systemd")
 }
@@ -79,6 +122,31 @@ pub fn status(unit: &str) -> Result<Status, String> {
         return Err(format!("unit '{}' not found", status.unit));
     }
     Ok(status)
+}
+
+/// Checks that `action` can be attempted on `unit` and returns its current state, so the
+/// caller can show it when asking for confirmation. Nothing is changed here.
+pub fn prepare(action: Action, unit: &str) -> Result<Status, String> {
+    if !exec::is_root() {
+        return Err(format!(
+            "'services {}' changes the system and requires root; run it with sudo",
+            action.verb()
+        ));
+    }
+    status(unit)
+}
+
+/// Performs `action` on the unit described by `before` (from [`prepare`]).
+pub fn apply(action: Action, before: &Status) -> Result<Change, String> {
+    // --no-ask-password: fail instead of waiting for an interactive polkit prompt.
+    systemctl(&[action.verb(), "--no-ask-password", "--", &before.unit])?;
+    let after = show(&before.unit)?;
+    Ok(Change {
+        unit: before.unit.clone(),
+        action,
+        before: before.into(),
+        after: (&after).into(),
+    })
 }
 
 /// Splits off `n` whitespace-separated fields and returns them with the untouched rest
@@ -157,6 +225,29 @@ impl fmt::Display for Services {
             &["Unit", "Load", "Active", "Sub", "Description"],
             &rows,
         ))
+    }
+}
+
+impl fmt::Display for State {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", self.active_state, self.sub_state)?;
+        if let Some(pid) = self.main_pid {
+            write!(f, ", PID {pid}")?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for Change {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "{} {}: {} -> {}",
+            self.action.verb(),
+            self.unit,
+            self.before,
+            self.after
+        )
     }
 }
 

@@ -326,3 +326,35 @@ fn security_audit_reports_known_checks() {
         assert!(ids.contains(&id), "missing {id} in {ids:?}");
     }
 }
+
+#[test]
+fn service_changes_require_root_and_change_nothing_otherwise() {
+    let is_root = Command::new("id")
+        .arg("-u")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "0")
+        .unwrap_or(false);
+    if is_root {
+        return;
+    }
+    for action in ["start", "stop", "restart"] {
+        let out = syskit(&["services", action, "syskit-no-such-unit", "--yes"]);
+        assert_eq!(out.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("requires root"), "{stderr}");
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn service_change_help_marks_it_as_changing_the_system() {
+    let out = syskit(&["services", "--help"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    for action in ["start", "stop", "restart"] {
+        let line = text
+            .lines()
+            .find(|l| l.trim_start().starts_with(action))
+            .unwrap();
+        assert!(line.contains("changes the system"), "{line}");
+    }
+}

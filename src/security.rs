@@ -41,14 +41,9 @@ fn check(id: &'static str, outcome: Outcome, detail: impl Into<String>) -> Check
     }
 }
 
-fn is_root() -> bool {
-    // SAFETY: geteuid has no preconditions and cannot fail.
-    unsafe { libc::geteuid() == 0 }
-}
-
 /// Runs read-only checks. Checks whose data only root can read are reported as skipped.
 pub fn audit() -> Audit {
-    let root = is_root();
+    let root = exec::is_root();
     let mut checks = ssh_checks(root);
     checks.push(ufw_check(fs::read_to_string(UFW_CONF).ok().as_deref()));
     checks.push(fail2ban_check(services::show("fail2ban.service")));

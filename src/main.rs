@@ -9,7 +9,7 @@ mod services;
 mod system;
 
 use std::fmt::Display;
-use std::io::{self, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -101,6 +101,21 @@ enum ServicesCmd {
         /// Unit name, e.g. ssh or ssh.service
         unit: String,
     },
+    /// Start a service (changes the system; requires root and confirmation)
+    Start(ChangeArgs),
+    /// Stop a service (changes the system; requires root and confirmation)
+    Stop(ChangeArgs),
+    /// Restart a service (changes the system; requires root and confirmation)
+    Restart(ChangeArgs),
+}
+
+#[derive(clap::Args)]
+struct ChangeArgs {
+    /// Unit name, e.g. ssh or ssh.service
+    unit: String,
+    /// Do not ask for confirmation
+    #[arg(long)]
+    yes: bool,
 }
 
 #[derive(Subcommand)]
@@ -152,6 +167,43 @@ fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
     }
 }
 
+fn is_yes(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+/// Asks on stderr and reads stdin. Without a terminal there is nobody to ask, so the
+/// action is refused rather than taken silently; `--yes` is the explicit opt-in.
+fn confirm(question: &str) -> Result<(), String> {
+    if !io::stdin().is_terminal() {
+        return Err("confirmation required but stdin is not a terminal; pass --yes".into());
+    }
+    eprint!("{question} [y/N] ");
+    let mut answer = String::new();
+    io::stdin()
+        .lock()
+        .read_line(&mut answer)
+        .map_err(|e| format!("cannot read answer: {e}"))?;
+    if is_yes(&answer) {
+        Ok(())
+    } else {
+        Err("aborted".into())
+    }
+}
+
+fn change_service(action: services::Action, args: ChangeArgs, json: bool) -> Result<(), String> {
+    let before = services::prepare(action, &args.unit)?;
+    if !args.yes {
+        confirm(&format!(
+            "{} {} (currently {} ({}))?",
+            action.verb(),
+            before.unit,
+            before.active_state,
+            before.sub_state
+        ))?;
+    }
+    print(&services::apply(action, &before)?, json)
+}
+
 fn run(cli: Cli) -> Result<(), String> {
     match cli.module {
         Module::System(SystemCmd::Info) => print(&system::collect()?, cli.json),
@@ -164,6 +216,15 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Services(ServicesCmd::Failed) => print(&services::failed()?, cli.json),
         Module::Services(ServicesCmd::Status { unit }) => {
             print(&services::status(&unit)?, cli.json)
+        }
+        Module::Services(ServicesCmd::Start(a)) => {
+            change_service(services::Action::Start, a, cli.json)
+        }
+        Module::Services(ServicesCmd::Stop(a)) => {
+            change_service(services::Action::Stop, a, cli.json)
+        }
+        Module::Services(ServicesCmd::Restart(a)) => {
+            change_service(services::Action::Restart, a, cli.json)
         }
         Module::Logs(LogsCmd::Errors(a)) => print(&logs::errors(a.lines)?, cli.json),
         Module::Logs(LogsCmd::Service { unit, lines }) => {
@@ -180,6 +241,21 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("syskit: error: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_yes_confirms() {
+        for answer in ["y\n", "Y", "yes\n", " YES "] {
+            assert!(is_yes(answer), "{answer:?}");
+        }
+        for answer in ["", "\n", "n", "no", "yess", "ye"] {
+            assert!(!is_yes(answer), "{answer:?}");
         }
     }
 }

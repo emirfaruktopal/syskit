@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 7 done (security module). Read-only MVP (phases 1–7) complete. Version 0.1.0, not released.**
+**Phase 8 done (first commands that change the system). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -24,7 +24,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit logs errors`, `logs service <unit>` (`-n/--lines`) | Implemented |
 | `syskit maintenance check` (apt only) | Implemented |
 | `syskit security audit` | Implemented |
-| Commands that change the system | Planned for after the read-only MVP |
+| `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
 
 ## Architecture
 
@@ -172,12 +172,23 @@ cargo run -- system info --json
 - `[profile.release] strip = true` to keep the packaged binary small.
 - License: MIT (chosen at project start; confirm with the owner before first release).
 
-## Safety rules for future commands
+## Safety rules for commands
 
 - Read-only commands never require root and never prompt.
-- Commands that change the system are listed as such in help, ask for confirmation, and
-  accept `--yes` only on those commands. They never run silently.
+- Commands that change the system say "changes the system" in their help, ask for
+  confirmation, and accept `--yes` only on those commands. They never run silently.
 - When root is needed, report it clearly instead of escalating or failing obscurely.
+
+Implementation (first used by `services start|stop|restart`):
+- `services::prepare` checks root and that the unit exists, changing nothing; root is
+  required up front (no polkit), so the user is never asked to confirm something that will
+  then fail for lack of permission.
+- `confirm` in `main.rs` prompts on stderr (stdout stays clean for `--json`) and accepts
+  only `y`/`yes`. If stdin is not a terminal and `--yes` was not given, the command is
+  refused with an error instead of guessing or hanging.
+- `services::apply` runs `systemctl <action> --no-ask-password -- <unit>`, then reports
+  the state before and after (active/sub state, main PID). A failing unit returns
+  systemctl's error and exit 1.
 
 ## Planned phases
 
@@ -191,7 +202,7 @@ update this file.
 5. ~~**logs**: `errors` (`journalctl -p err -b`), `service <unit>`.~~ Done.
 6. ~~**maintenance**: `check` (upgradable, autoremovable, reboot required). apt only.~~ Done.
 7. ~~**security**: `audit` (SSH, ufw, fail2ban, accounts, key file modes).~~ Done.
-8. **First mutating commands**: `services start|stop|restart <unit>` with confirmation.
+8. ~~**First mutating commands**: `services start|stop|restart <unit>` with confirmation.~~ Done.
 9. Release 0.1.0: man page, CI, package published.
 
 MVP = phases 1–7 (read-only) plus packaging.
@@ -214,6 +225,7 @@ MVP = phases 1–7 (read-only) plus packaging.
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
   `services list|failed|status`, `logs errors|service`, `maintenance check`,
   `security audit`.
+- Service changes need real root (or sudo); polkit-only permissions are not used.
 - `security audit` without root skips SSH and empty-password checks. The sudo-members check
   looks only at Debian/Ubuntu group names (`sudo`, `admin`), not `wheel`.
 - `maintenance check` results are only as fresh as the last `apt update`, which syskit
@@ -231,6 +243,17 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 8: services start/stop/restart
+- Added `syskit services start|stop|restart <unit> [--yes]` with the confirmation flow
+  described under "Safety rules"; moved `is_root` to `exec.rs`.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  77 passed (53 unit, 24 integration) on CachyOS and in `rust:1-bookworm`. In Debian 12
+  and Ubuntu 22.04 with systemd as PID 1, using a test unit (`sleep infinity`): no
+  terminal and no `--yes` was refused (unit stayed active); answering `n` on a pseudo
+  terminal aborted (unit stayed active); `y` stopped it; `--yes` started it; restart
+  changed the main PID (also with `--json`); an unknown unit and a failing unit exited 1
+  with clear errors; as `nobody` it was refused as needing root (unit stayed active).
 
 ### 2026-12-21 — Phase 7: security module (read-only MVP complete)
 - Added `syskit security audit`; added `services::show` (used by `services status` and the
