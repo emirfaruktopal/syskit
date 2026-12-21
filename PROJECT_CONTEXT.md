@@ -42,6 +42,9 @@ scripts/build-deb.sh  builds the .deb with dpkg-deb
 man/syskit.1          man page (roff), installed gzipped
 packaging/changelog   Debian changelog; its version must match Cargo.toml
 .github/workflows/ci.yml  fmt, clippy, tests, man lint; builds and install-tests the .deb
+assets/               README banner (PNG, 2160x720)
+CONTRIBUTING.md, CODE_OF_CONDUCT.md  contributor guide, Contributor Covenant 2.1
+LICENSE, LICENSE-CC-BY-4.0  MIT for code; CC-BY-4.0 for README and assets/
 ```
 
 Each command returns a report struct that implements `serde::Serialize` (JSON) and
@@ -202,7 +205,13 @@ cargo run -- system info --json
 - Optional data (OS name, CPU model) is `null` in JSON and `unknown` in text, rather than
   an error, because it is legitimately absent on some systems (e.g. no `model name` on ARM).
 - `[profile.release] strip = true` to keep the packaged binary small.
-- License: MIT (chosen at project start; 0.1.0 was released under it).
+- License: MIT (chosen at project start; 0.1.0 was released under it) for source code.
+  Documentation and visual assets (`README.md`, `assets/`) are CC-BY-4.0, matching the
+  owner's other project (whirl). The man page is not listed there, and the `.deb`
+  `copyright` file is still the MIT `LICENSE` only.
+- The README banner uses its own palette (navy background, amber accent, green/red unit
+  states), deliberately not whirl's teal. It was drawn as SVG and rendered to PNG; only
+  the PNG is kept in the repository.
 
 ## Safety rules for commands
 
@@ -285,6 +294,16 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — README banner and community files
+- Added `assets/syskit-banner-2160x720.png` (terminal-dashboard mock-up and tagline) at
+  the top of the README; `CONTRIBUTING.md` (setup, layout, checks, adding a command,
+  safety rules for pull requests); `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, as in
+  whirl); `LICENSE-CC-BY-4.0`. README Contributing and License sections link them.
+- Verification: banner rendered with `rsvg-convert` and checked visually; the code of
+  conduct and CC-BY text match whirl's apart from the repository link. No code changed, so
+  `cargo` checks were not rerun. GitHub's Code of conduct / Contributing / license tabs
+  appear only after a push and were not checked.
 
 ### 2026-12-21 — Phase 12: 0.2.0 released
 - Removed the `Co-Authored-By: Claude` trailer from the two phase 11/12 commits

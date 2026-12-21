@@ -1,3 +1,5 @@
+![syskit banner](assets/syskit-banner-2160x720.png)
+
 # syskit
 
 A system administration toolkit and terminal dashboard for Linux servers, written in Rust.
@@ -115,7 +117,7 @@ Tabs load when first opened and on `r`; they are not refreshed automatically.
 
 ## Contributing
 
-Contributions are welcome. Before opening a pull request, run:
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, test commands, and pull request guidelines, and follow our [Code of Conduct](CODE_OF_CONDUCT.md). Before opening a pull request, run:
 
 ```sh
 cargo fmt --check
@@ -127,4 +129,5 @@ CI runs the same checks, then builds and install-tests the `.deb` on Debian 12. 
 
 ## License
 
-[MIT License](LICENSE)
+* Source code: [MIT License](LICENSE)
+* Documentation and visual assets (`README.md`, `assets/`): [Creative Commons Attribution 4.0 International (CC-BY-4.0)](LICENSE-CC-BY-4.0)
