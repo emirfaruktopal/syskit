@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 9 in progress: release 0.1.0 prepared (man page, Debian changelog, CI workflow); not yet tagged or published.**
+**0.1.0 released (all planned phases 1–9 done).** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
 
 | Feature | Status |
 |---|---|
@@ -212,8 +212,7 @@ update this file.
 6. ~~**maintenance**: `check` (upgradable, autoremovable, reboot required). apt only.~~ Done.
 7. ~~**security**: `audit` (SSH, ufw, fail2ban, accounts, key file modes).~~ Done.
 8. ~~**First mutating commands**: `services start|stop|restart <unit>` with confirmation.~~ Done.
-9. Release 0.1.0: ~~man page, Debian changelog, CI~~ done; tag `v0.1.0` and GitHub
-   release with the `.deb` still to do.
+9. ~~Release 0.1.0: man page, Debian changelog, CI, tag and GitHub release.~~ Done.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -251,10 +250,17 @@ MVP = phases 1–7 (read-only) plus packaging.
 - A hung network mount (e.g. unreachable NFS) blocks `disk usage`/`inodes`, as with `df`.
 - `.deb` is built on Debian 12 (amd64) only; installs were tested on Debian 12 and
   Ubuntu 22.04. No arm64 package.
-- CI (`.github/workflows/ci.yml`) has not run on GitHub yet; the same commands pass locally.
-  The workflow builds the `.deb` as an artifact but does not publish releases.
+- Releases are published by hand: CI builds the `.deb` as an artifact, which is then
+  attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Phase 9: 0.1.0 released
+- CI run 50807105677 on `c295b69` passed (test and deb jobs). Tagged that commit as
+  `v0.1.0` (annotated) and published the GitHub release with the CI-built
+  `syskit_0.1.0_amd64.deb` and `SHA256SUMS`.
+- Verification: the CI-built package installed and ran in Debian 12; the release assets
+  were downloaded again and `sha256sum -c` passed.
 
 ### 2026-12-21 — Phase 9 (part): release preparation
 - Added `man/syskit.1`, `packaging/changelog`, `.github/workflows/ci.yml`; the package now
