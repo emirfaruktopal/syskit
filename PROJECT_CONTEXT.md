@@ -1,0 +1,152 @@
+# PROJECT_CONTEXT.md
+
+## Purpose
+
+`syskit` is a lightweight command-line toolkit for Linux system administrators. It gathers
+system, disk, network, service, log, maintenance and security diagnostics under one
+command (`syskit <module> <command>`), with human-readable output by default and JSON
+output via `--json`. Primary target: Debian and Ubuntu, installed from a `.deb` package.
+
+Priorities, in order: correctness, safety, maintainability, then feature count.
+
+## Current stage
+
+**Phase 1 done (skeleton + first command). Version 0.1.0, not released.**
+
+| Feature | Status |
+|---|---|
+| CLI skeleton, `--help`, per-module help, global `--json` | Implemented |
+| `syskit system info` | Implemented |
+| `.deb` build script | Implemented, verified in Debian 12 container |
+| Disk, network, services, logs, maintenance, security modules | Planned (see phases) |
+| Commands that change the system | Planned for after the read-only MVP |
+
+## Architecture
+
+```
+Cargo.toml            dependencies: clap (derive), serde (derive), serde_json
+src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
+src/format.rs         shared human formatting (bytes, durations)
+src/<module>.rs       one file per module: data collection, pure parsers, Display impl
+tests/cli.rs          integration tests that run the built binary
+scripts/build-deb.sh  builds the .deb with dpkg-deb
+```
+
+Each command returns a report struct that implements `serde::Serialize` (JSON) and
+`std::fmt::Display` (human text); `main.rs` picks one based on `--json`. Collection
+reads files (`/proc`, `/sys`, `/etc`) or runs tools, then passes the raw text to pure
+`parse_*` functions that are unit-tested with fixture strings.
+
+Exit codes: `0` success, `1` runtime error (message on stderr as `syskit: error: ...`),
+`2` usage error (from clap).
+
+### Rust / Bash split
+
+- **Rust owns all runtime behavior**: argument parsing, collecting data, parsing tool
+  output, formatting, errors, confirmations. External tools are run with
+  `std::process::Command` and an explicit argv, never through a shell, so user input is
+  never interpreted by a shell.
+- **Bash is used for build and packaging** (`scripts/build-deb.sh`).
+- A runtime Bash helper is added only when a task is a fixed sequence of system tools that
+  takes no user input and is clearer in shell than in Rust. Such helpers would be
+  installed under `/usr/lib/syskit/` and called by absolute path. The MVP needs none, so
+  none exist; logic must not be implemented in both languages.
+
+### Packaging
+
+- `scripts/build-deb.sh` stages `usr/bin/syskit` and `usr/share/doc/syskit/copyright`,
+  generates `DEBIAN/control` (version from `Cargo.toml`, architecture from `dpkg`,
+  `libc6` minimum version read from the binary's GLIBC symbols) and runs
+  `dpkg-deb --root-owner-group --build`.
+- No maintainer scripts (`postinst`/`prerm`): installing changes nothing outside the
+  package's own files, and removal leaves no user data behind because syskit stores none.
+- Build on the oldest release you support, because the `libc6` dependency comes from the
+  build machine's glibc. Command used for verification (Debian 12 → `libc6 (>= 2.34)`):
+
+  ```bash
+  docker run --rm -u "$(id -u):$(id -g)" -e CARGO_HOME=/tmp/cargo \
+    -e DEB_MAINTAINER="Name <email>" -v "$PWD":/src -w /src \
+    rust:1-bookworm scripts/build-deb.sh
+  ```
+
+- Runtime tools (`systemctl`, `journalctl`, `ip`, `ss`) will go in `Recommends`, not
+  `Depends`, once the commands that use them exist; a missing tool must give a clear error.
+
+## Development workflow
+
+```bash
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo run -- system info --json
+```
+
+## Technical decisions
+
+- **clap** for nested subcommands and generated help; **serde/serde_json** for `--json`.
+  No other runtime dependencies; prefer reading `/proc`/`/sys` over adding crates.
+- Errors are `Result<_, String>` with the failing path or tool in the message. Revisit if
+  callers need to tell error kinds apart (e.g. permission vs. missing tool).
+- JSON uses raw values (bytes, seconds); human output uses formatted values.
+- Optional data (OS name, CPU model) is `null` in JSON and `unknown` in text, rather than
+  an error, because it is legitimately absent on some systems (e.g. no `model name` on ARM).
+- `[profile.release] strip = true` to keep the packaged binary small.
+- License: MIT (chosen at project start; confirm with the owner before first release).
+
+## Safety rules for future commands
+
+- Read-only commands never require root and never prompt.
+- Commands that change the system are listed as such in help, ask for confirmation, and
+  accept `--yes` only on those commands. They never run silently.
+- When root is needed, report it clearly instead of escalating or failing obscurely.
+
+## Planned phases
+
+Each phase: implement, unit-test parsers with fixtures, integration-test the binary,
+update this file.
+
+1. ~~Skeleton, output layer, `system info`, `.deb` build.~~ Done.
+2. **disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.
+3. **network**: `interfaces` (`/sys/class/net` + `ip -json addr`), `ports` (`ss -H -tuln`).
+4. **services**: `list`, `failed`, `status <unit>` via `systemctl` (verify JSON output
+   support on the oldest target systemd before relying on it).
+5. **logs**: `errors` (`journalctl -p err -b`), `service <unit>`.
+6. **maintenance**: `check` (upgradable packages via simulated apt, `/var/run/reboot-required`,
+   autoremovable packages via `apt-get -s autoremove`). Debian/Ubuntu only.
+7. **security**: `audit` (selected `sshd_config` settings, UFW and fail2ban status when
+   readable, UID 0 accounts). Each check reports `pass` / `warn` / `skipped (needs root)`.
+8. **First mutating commands**: `services start|stop|restart <unit>` with confirmation.
+9. Release 0.1.0: man page, CI, package published.
+
+MVP = phases 1–7 (read-only) plus packaging.
+
+## Deferred or unclear scope
+
+- **CPU usage %**: needs sampling `/proc/stat` over time; load average is shown instead.
+- **Hardware info**: `dmidecode` needs root; limit to readable `/sys/class/dmi/id` fields later.
+- **Large file search**: potentially slow and touches user data; needs an explicit path,
+  depth and size limits. After MVP.
+- **"Analyze log files"** and **"network diagnostic tools"**: not yet defined precisely
+  enough to implement; need concrete checks.
+- **Unneeded packages**: only `apt` autoremove candidates; no heuristics.
+- **Non-Debian distributions**: package-manager features are apt-only for now.
+- **User and permission checks**: concrete list to be defined in phase 7; checks that need
+  `/etc/shadow` are skipped without root.
+
+## Known limitations
+
+- Only `system info` exists.
+- `.deb` build is verified on Debian 12 (amd64) only; Ubuntu not yet tested.
+- No CI.
+
+## Development history
+
+### 2026-12-21 — Phase 1: skeleton, `system info`, packaging
+- Created the Rust project (`syskit`), CLI with `system info` and global `--json`.
+- `system info` reports hostname, OS, kernel, architecture, uptime, load average, CPU
+  model/threads, memory and swap, from `/proc` and `os-release`.
+- Added `scripts/build-deb.sh`, `LICENSE` (MIT), `README.md`.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean;
+  `cargo test` 16 passed (11 unit, 5 integration). `.deb` built in `rust:1-bookworm`,
+  installed in `debian:bookworm`, `syskit system info` ran as user `nobody`, `dpkg -r`
+  removed `/usr/bin/syskit`.
