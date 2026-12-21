@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 3 done (network module). Version 0.1.0, not released.**
+**Phase 4 done (services module, read-only). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -20,7 +20,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit disk usage`, `disk inodes`, `disk mounts` (`--all`) | Implemented |
 | `.deb` build script | Implemented, verified in Debian 12 container |
 | `syskit network interfaces`, `network ports` | Implemented |
-| Services, logs, maintenance, security modules | Planned (see phases) |
+| `syskit services list` (`--all`), `services failed`, `services status <unit>` | Implemented |
+| Logs, maintenance, security modules | Planned (see phases) |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
@@ -74,7 +75,9 @@ Exit codes: `0` success, `1` runtime error (message on stderr as `syskit: error:
 
 - Runtime tools go in `Recommends`, not `Depends`, so the package installs on minimal
   systems; a missing tool gives a clear error naming the package. Current: `iproute2`
-  (`ip`, `ss`). `systemctl`/`journalctl` to be handled the same way.
+  (`ip`, `ss`). `systemd` is deliberately not in `Recommends`: pulling in an init system
+  would be an unexpected change on non-systemd hosts; without it, services commands give a
+  clear error.
 
 ## Development workflow
 
@@ -107,6 +110,13 @@ cargo run -- system info --json
 - Integration tests for commands that need an external tool check either the real output
   (tool present) or the "install package" error (tool absent), so they pass and stay
   meaningful in minimal containers.
+- **services** parses `systemctl list-units --plain --no-legend` text rather than
+  `--output=json`, so it does not depend on the systemd version (verified on 249, 252, 262).
+  The description column is taken as the rest of the line, keeping its spacing.
+  `services status` uses `systemctl show --property=...` (key=value); the unit name is
+  passed after `--` so names starting with `-` are never read as options. A unit whose
+  `LoadState` is `not-found` is reported as an error (exit 1). "since" is
+  `StateChangeTimestamp` (as `systemctl status` shows), not the last activation time.
 - Mount points that cannot be read (e.g. Docker mounts as non-root) are skipped with one
   `syskit: warning:` line on stderr giving the count and the first error; the command
   still succeeds with the rest.
@@ -133,8 +143,7 @@ update this file.
 1. ~~Skeleton, output layer, `system info`, `.deb` build.~~ Done.
 2. ~~**disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.~~ Done.
 3. ~~**network**: `interfaces` (`ip -json address`), `ports` (`ss -H -tuln -p`).~~ Done.
-4. **services**: `list`, `failed`, `status <unit>` via `systemctl` (verify JSON output
-   support on the oldest target systemd before relying on it).
+4. ~~**services**: `list`, `failed`, `status <unit>` via `systemctl`.~~ Done.
 5. **logs**: `errors` (`journalctl -p err -b`), `service <unit>`.
 6. **maintenance**: `check` (upgradable packages via simulated apt, `/var/run/reboot-required`,
    autoremovable packages via `apt-get -s autoremove`). Debian/Ubuntu only.
@@ -160,7 +169,10 @@ MVP = phases 1–7 (read-only) plus packaging.
 
 ## Known limitations
 
-- Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`.
+- Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
+  `services list|failed|status`.
+- Services commands need a host booted with systemd; in plain containers they fail with
+  systemctl's own message.
 - Not yet covered from the original network scope: DNS settings, connectivity check.
 - `inodes` shows `-` for filesystems without a fixed inode count (btrfs, vfat).
 - FUSE mounts such as AppImages are not filtered and show as 100% used (read-only images).
@@ -169,6 +181,15 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 4: services module (read-only)
+- Added `syskit services list [--all]`, `services failed`, `services status <unit>`.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  49 passed (33 unit, 16 integration) on CachyOS (systemd 262) and in `rust:1-bookworm`
+  (no systemctl). `.deb` tested as `nobody` in privileged containers running systemd as
+  PID 1: Debian 12 (systemd 252) and Ubuntu 22.04 (systemd 249), including a real failed
+  unit (`failed`, `status` and its "since" time matched `systemctl status`). On Debian
+  without systemd as PID 1 the command exits 1 with systemctl's message. Removal clean.
 
 ### 2026-12-21 — Phase 3: network module
 - Added `syskit network interfaces` and `network ports`, and `src/exec.rs` for running

@@ -2,6 +2,7 @@ mod disk;
 mod exec;
 mod format;
 mod network;
+mod services;
 mod system;
 
 use std::fmt::Display;
@@ -36,6 +37,9 @@ enum Module {
     /// Network interfaces and listening ports
     #[command(subcommand)]
     Network(NetworkCmd),
+    /// systemd services
+    #[command(subcommand)]
+    Services(ServicesCmd),
 }
 
 #[derive(Subcommand)]
@@ -69,6 +73,23 @@ enum NetworkCmd {
     Ports,
 }
 
+#[derive(Subcommand)]
+enum ServicesCmd {
+    /// List services that are active, failed or have a pending job
+    List {
+        /// Include inactive and not-found services
+        #[arg(long)]
+        all: bool,
+    },
+    /// List failed services
+    Failed,
+    /// Show the state of one service
+    Status {
+        /// Unit name, e.g. ssh or ssh.service
+        unit: String,
+    },
+}
+
 fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
     if json {
         let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
@@ -87,6 +108,11 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Disk(DiskCmd::Mounts(a)) => print(&disk::mounts(a.all)?, cli.json),
         Module::Network(NetworkCmd::Interfaces) => print(&network::interfaces()?, cli.json),
         Module::Network(NetworkCmd::Ports) => print(&network::ports()?, cli.json),
+        Module::Services(ServicesCmd::List { all }) => print(&services::list(all)?, cli.json),
+        Module::Services(ServicesCmd::Failed) => print(&services::failed()?, cli.json),
+        Module::Services(ServicesCmd::Status { unit }) => {
+            print(&services::status(&unit)?, cli.json)
+        }
     }
 }
 

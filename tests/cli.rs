@@ -163,3 +163,67 @@ fn network_ports_returns_list() {
         assert!(port["port"].is_u64());
     }
 }
+
+/// Without `systemctl`, or in a container not booted with systemd, services commands must
+/// fail with an error instead of output.
+fn json_or_no_systemd(args: &[&str]) -> Option<serde_json::Value> {
+    let has_systemctl = Command::new("systemctl").arg("--version").output().is_ok();
+    if has_systemctl && std::path::Path::new("/run/systemd/system").exists() {
+        return Some(json(args));
+    }
+    let out = syskit(args);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.starts_with("syskit: error:"), "{stderr}");
+    if !has_systemctl {
+        assert!(stderr.contains("install package 'systemd'"), "{stderr}");
+    }
+    None
+}
+
+#[test]
+fn services_list_returns_service_units() {
+    let Some(value) = json_or_no_systemd(&["services", "list", "--json"]) else {
+        return;
+    };
+    let units = value.as_array().unwrap();
+    assert!(!units.is_empty());
+    for unit in units {
+        assert!(
+            unit["unit"].as_str().unwrap().ends_with(".service"),
+            "{unit}"
+        );
+    }
+}
+
+#[test]
+fn services_failed_returns_list() {
+    if let Some(value) = json_or_no_systemd(&["services", "failed", "--json"]) {
+        for unit in value.as_array().unwrap() {
+            assert_eq!(unit["active"], "failed");
+        }
+    }
+}
+
+#[test]
+fn services_status_of_journald() {
+    let Some(value) = json_or_no_systemd(&["services", "status", "systemd-journald", "--json"])
+    else {
+        return;
+    };
+    assert_eq!(value["unit"], "systemd-journald.service");
+    assert_eq!(value["load_state"], "loaded");
+}
+
+#[test]
+fn services_status_of_unknown_unit_fails() {
+    let out = syskit(&["services", "status", "syskit-no-such-unit"]);
+    assert_eq!(out.status.code(), Some(1));
+    if std::path::Path::new("/run/systemd/system").exists() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("unit 'syskit-no-such-unit.service' not found"),
+            "{stderr}"
+        );
+    }
+}
