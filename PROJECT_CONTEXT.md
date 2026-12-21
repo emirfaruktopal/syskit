@@ -31,7 +31,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 ## Architecture
 
 ```
-Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc
+Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc,
+                      ratatui (crossterm backend only)
 src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
 src/format.rs         shared formatting (bytes, durations, UTC times, aligned tables)
 src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors,
@@ -108,7 +109,9 @@ cargo run -- system info --json
 ## Technical decisions
 
 - **clap** for nested subcommands and generated help; **serde/serde_json** for `--json`;
-  **libc** for `statvfs64`, which the standard library does not expose. No other runtime
+  **libc** for calls the standard library does not expose (`statvfs64`, `geteuid`, and
+  `memfd_create`/`dup`/`dup2` for the UI's stderr capture); **ratatui** (crossterm backend,
+  default features off) for the terminal UI, added in phase 10. No other runtime
   dependencies; prefer reading `/proc`/`/sys` over adding crates.
 - **disk** reads `/proc/self/mounts` and calls `statvfs64` per mount point instead of
   parsing `df`: `df` output cannot be split reliably when sources or mount points contain
@@ -261,8 +264,10 @@ MVP = phases 1–7 (read-only) plus packaging.
   enough to implement; need concrete checks.
 - **Unneeded packages**: only `apt` autoremove candidates; no heuristics.
 - **Non-Debian distributions**: package-manager features are apt-only for now.
-- **User and permission checks**: concrete list to be defined in phase 7; checks that need
-  `/etc/shadow` are skipped without root.
+- **User and permission checks**: phase 7 implemented UID 0 accounts, empty passwords,
+  `sudo`/`admin` members and the modes of `/etc/shadow`, `/etc/passwd`, `/etc/group`
+  (see `security audit`); checks that need `/etc/shadow` are skipped without root. No
+  further checks are defined yet.
 
 ## Known limitations
 
@@ -294,6 +299,13 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Corrected stale entries in this file
+- Architecture and Technical decisions now list `ratatui` and every `libc` use; they
+  still said "no other runtime dependencies" after phase 10. The deferred "user and
+  permission checks" entry described phase 7 as future work. No code changed.
+- Verification: compared against `Cargo.toml` and `grep -n "libc::" src/*.rs`; no checks
+  rerun (documentation only).
 
 ### 2026-12-21 — README banner and community files
 - Added `assets/syskit-banner-2160x720.png` (terminal-dashboard mock-up and tagline) at
