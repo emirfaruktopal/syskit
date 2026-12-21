@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 2 done (disk module). Version 0.1.0, not released.**
+**Phase 3 done (network module). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -19,7 +19,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit system info` | Implemented |
 | `syskit disk usage`, `disk inodes`, `disk mounts` (`--all`) | Implemented |
 | `.deb` build script | Implemented, verified in Debian 12 container |
-| Network, services, logs, maintenance, security modules | Planned (see phases) |
+| `syskit network interfaces`, `network ports` | Implemented |
+| Services, logs, maintenance, security modules | Planned (see phases) |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
@@ -28,6 +29,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc
 src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
 src/format.rs         shared human formatting (bytes, durations, aligned tables)
+src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors)
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
 tests/cli.rs          integration tests that run the built binary
 scripts/build-deb.sh  builds the .deb with dpkg-deb
@@ -70,8 +72,9 @@ Exit codes: `0` success, `1` runtime error (message on stderr as `syskit: error:
     rust:1-bookworm scripts/build-deb.sh
   ```
 
-- Runtime tools (`systemctl`, `journalctl`, `ip`, `ss`) will go in `Recommends`, not
-  `Depends`, once the commands that use them exist; a missing tool must give a clear error.
+- Runtime tools go in `Recommends`, not `Depends`, so the package installs on minimal
+  systems; a missing tool gives a clear error naming the package. Current: `iproute2`
+  (`ip`, `ss`). `systemctl`/`journalctl` to be handled the same way.
 
 ## Development workflow
 
@@ -94,6 +97,16 @@ cargo run -- system info --json
 - **disk default view** hides pseudo/virtual filesystem types (`PSEUDO_FS` in
   `src/disk.rs`: tmpfs, proc, overlay, squashfs, ...) and, for `usage`/`inodes`, repeated
   sources (bind mounts, btrfs subvolumes show identical numbers). `--all` shows everything.
+- **network** uses `ip -json address show` (deserialized with serde) and
+  `ss -H -tuln -p` (parsed; `ss` has no JSON output). `exec::run` is the only place
+  external tools are started: explicit argv, `LC_ALL=C` for stable output, and distinct
+  errors for "command not found (install package X)" and non-zero exit (with stderr).
+- **network ports** lists identical sockets once (e.g. one process with several multicast
+  sockets). Process names appear only for sockets the caller may inspect; run as root to
+  see all.
+- Integration tests for commands that need an external tool check either the real output
+  (tool present) or the "install package" error (tool absent), so they pass and stay
+  meaningful in minimal containers.
 - Mount points that cannot be read (e.g. Docker mounts as non-root) are skipped with one
   `syskit: warning:` line on stderr giving the count and the first error; the command
   still succeeds with the rest.
@@ -119,7 +132,7 @@ update this file.
 
 1. ~~Skeleton, output layer, `system info`, `.deb` build.~~ Done.
 2. ~~**disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.~~ Done.
-3. **network**: `interfaces` (`/sys/class/net` + `ip -json addr`), `ports` (`ss -H -tuln`).
+3. ~~**network**: `interfaces` (`ip -json address`), `ports` (`ss -H -tuln -p`).~~ Done.
 4. **services**: `list`, `failed`, `status <unit>` via `systemctl` (verify JSON output
    support on the oldest target systemd before relying on it).
 5. **logs**: `errors` (`journalctl -p err -b`), `service <unit>`.
@@ -147,7 +160,8 @@ MVP = phases 1–7 (read-only) plus packaging.
 
 ## Known limitations
 
-- Implemented commands: `system info`, `disk usage|inodes|mounts`.
+- Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`.
+- Not yet covered from the original network scope: DNS settings, connectivity check.
 - `inodes` shows `-` for filesystems without a fixed inode count (btrfs, vfat).
 - FUSE mounts such as AppImages are not filtered and show as 100% used (read-only images).
 - A hung network mount (e.g. unreachable NFS) blocks `disk usage`/`inodes`, as with `df`.
@@ -155,6 +169,16 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 3: network module
+- Added `syskit network interfaces` and `network ports`, and `src/exec.rs` for running
+  external tools. Package now `Recommends: iproute2`.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  39 passed (27 unit, 12 integration) on CachyOS and in `rust:1-bookworm` (which has no
+  iproute2, exercising the missing-tool path). `network ports` row count matches unique
+  `ss -tulnp` sockets on the host. In `debian:bookworm`: without iproute2 the command
+  fails with "required command 'ip' not found (install package 'iproute2')"; `apt install`
+  of the `.deb` pulled iproute2 via Recommends, both commands ran as `nobody`, removal clean.
 
 ### 2026-12-21 — Phase 2: disk module
 - Added `syskit disk usage`, `disk inodes`, `disk mounts`, each with `--all`.

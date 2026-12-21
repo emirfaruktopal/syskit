@@ -122,3 +122,44 @@ fn disk_usage_human_output_has_header() {
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).starts_with("Filesystem"));
 }
+
+/// `ip` and `ss` come from iproute2, which minimal systems and containers may lack. Without
+/// it the command must fail with a clear message instead of output.
+fn json_or_missing_iproute2(args: &[&str]) -> Option<serde_json::Value> {
+    if Command::new("ip").arg("-V").output().is_ok() {
+        return Some(json(args));
+    }
+    let out = syskit(args);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("install package 'iproute2'"), "{stderr}");
+    None
+}
+
+#[test]
+fn network_interfaces_include_loopback() {
+    let Some(value) = json_or_missing_iproute2(&["network", "interfaces", "--json"]) else {
+        return;
+    };
+    let lo = value
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "lo")
+        .expect("lo interface");
+    assert!(lo["mtu"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn network_ports_returns_list() {
+    let Some(value) = json_or_missing_iproute2(&["network", "ports", "--json"]) else {
+        return;
+    };
+    for port in value.as_array().unwrap() {
+        assert!(
+            port["protocol"] == "tcp" || port["protocol"] == "udp",
+            "{port}"
+        );
+        assert!(port["port"].is_u64());
+    }
+}

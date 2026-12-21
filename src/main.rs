@@ -1,5 +1,7 @@
 mod disk;
+mod exec;
 mod format;
+mod network;
 mod system;
 
 use std::fmt::Display;
@@ -31,6 +33,9 @@ enum Module {
     /// Filesystem usage, inodes and mounts
     #[command(subcommand)]
     Disk(DiskCmd),
+    /// Network interfaces and listening ports
+    #[command(subcommand)]
+    Network(NetworkCmd),
 }
 
 #[derive(Subcommand)]
@@ -56,6 +61,14 @@ struct DiskArgs {
     all: bool,
 }
 
+#[derive(Subcommand)]
+enum NetworkCmd {
+    /// List network interfaces with state, MAC, MTU and IP addresses
+    Interfaces,
+    /// List listening TCP and UDP ports (process names need permission to see them)
+    Ports,
+}
+
 fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
     if json {
         let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
@@ -72,6 +85,8 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Disk(DiskCmd::Usage(a)) => print(&disk::usage(a.all)?, cli.json),
         Module::Disk(DiskCmd::Inodes(a)) => print(&disk::inodes(a.all)?, cli.json),
         Module::Disk(DiskCmd::Mounts(a)) => print(&disk::mounts(a.all)?, cli.json),
+        Module::Network(NetworkCmd::Interfaces) => print(&network::interfaces()?, cli.json),
+        Module::Network(NetworkCmd::Ports) => print(&network::ports()?, cli.json),
     }
 }
 

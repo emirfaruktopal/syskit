@@ -32,6 +32,7 @@ Version: $version
 Architecture: $arch
 Maintainer: $maintainer
 Depends: libc6 (>= $glibc)
+Recommends: iproute2
 Section: admin
 Priority: optional
 Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)
