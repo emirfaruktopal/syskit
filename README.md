@@ -2,7 +2,7 @@
 
 A lightweight command-line toolkit for Linux system administrators.
 
-> Early development: `system`, `disk`, `network`, `services`, `logs` and `maintenance` modules are implemented so far.
+> Early development: all modules (`system`, `disk`, `network`, `services`, `logs`, `maintenance`, `security`) have read-only commands; nothing changes the system yet.
 
 ## Usage
 
@@ -21,6 +21,7 @@ syskit services status ssh
 syskit logs errors
 syskit logs service ssh -n 100
 syskit maintenance check
+sudo syskit security audit
 ```
 
 ## Build

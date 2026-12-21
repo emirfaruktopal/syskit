@@ -4,6 +4,7 @@ mod format;
 mod logs;
 mod maintenance;
 mod network;
+mod security;
 mod services;
 mod system;
 
@@ -49,6 +50,9 @@ enum Module {
     /// Package updates and system maintenance checks (apt-based systems)
     #[command(subcommand)]
     Maintenance(MaintenanceCmd),
+    /// Read-only security checks
+    #[command(subcommand)]
+    Security(SecurityCmd),
 }
 
 #[derive(Subcommand)]
@@ -118,6 +122,12 @@ enum MaintenanceCmd {
     Check,
 }
 
+#[derive(Subcommand)]
+enum SecurityCmd {
+    /// Check SSH, firewall, fail2ban, accounts and key file permissions (changes nothing)
+    Audit,
+}
+
 #[derive(clap::Args)]
 struct LinesArg {
     /// Number of most recent entries to show
@@ -160,6 +170,7 @@ fn run(cli: Cli) -> Result<(), String> {
             print(&logs::service(&unit, lines.lines)?, cli.json)
         }
         Module::Maintenance(MaintenanceCmd::Check) => print(&maintenance::check()?, cli.json),
+        Module::Security(SecurityCmd::Audit) => print(&security::audit(), cli.json),
     }
 }
 

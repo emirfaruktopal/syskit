@@ -304,3 +304,25 @@ fn closed_stdout_pipe_is_not_an_error() {
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
+
+#[test]
+fn security_audit_reports_known_checks() {
+    let value = json(&["security", "audit", "--json"]);
+    let checks = value.as_array().unwrap();
+    for check in checks {
+        let outcome = check["outcome"].as_str().unwrap();
+        assert!(
+            ["pass", "warn", "info", "skipped"].contains(&outcome),
+            "{check}"
+        );
+    }
+    let ids: Vec<&str> = checks.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    for id in [
+        "users.uid0",
+        "files.shadow_mode",
+        "files.passwd_mode",
+        "firewall.ufw",
+    ] {
+        assert!(ids.contains(&id), "missing {id} in {ids:?}");
+    }
+}

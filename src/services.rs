@@ -65,11 +65,16 @@ pub fn failed() -> Result<Services, String> {
     parse_units(&systemctl(&args)?).map(Services)
 }
 
-pub fn status(unit: &str) -> Result<Status, String> {
+/// State of `unit`; an unknown unit has `load_state` "not-found" rather than an error.
+pub fn show(unit: &str) -> Result<Status, String> {
     let property = format!("--property={STATUS_PROPERTIES}");
     // "--" stops option parsing, so a unit name starting with "-" is not read as a flag.
     let text = systemctl(&["show", "--no-pager", &property, "--", unit])?;
-    let status = parse_show(&text)?;
+    parse_show(&text)
+}
+
+pub fn status(unit: &str) -> Result<Status, String> {
+    let status = show(unit)?;
     if status.load_state == "not-found" {
         return Err(format!("unit '{}' not found", status.unit));
     }

@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 6 done (maintenance module). Version 0.1.0, not released.**
+**Phase 7 done (security module). Read-only MVP (phases 1–7) complete. Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -23,7 +23,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit services list` (`--all`), `services failed`, `services status <unit>` | Implemented |
 | `syskit logs errors`, `logs service <unit>` (`-n/--lines`) | Implemented |
 | `syskit maintenance check` (apt only) | Implemented |
-| Security module | Planned (see phases) |
+| `syskit security audit` | Implemented |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
@@ -141,6 +141,22 @@ cargo run -- system info --json
 - **Reboot required** reflects `/var/run/reboot-required` (+ `.pkgs`), written by Ubuntu
   and by Debian packages such as `update-notifier-common`/`unattended-upgrades`. Without
   those, Debian never creates it, so `false` means "not flagged", not "certainly not needed".
+- **security audit** reports each check as `pass`, `warn`, `info` or `skipped`, with a
+  stable `id` for scripts. It always exits 0; warnings are data, not errors.
+  - SSH uses `sshd -T` (effective config after `Include` drop-ins, global settings only,
+    not `Match` blocks). It needs root, so non-root runs report `ssh` as skipped. `sshd`
+    is called by absolute path because `/usr/sbin` is often not in non-root `PATH`.
+    Warns on `PermitRootLogin yes` (key-only `prohibit-password`/`without-password`
+    passes), `PasswordAuthentication yes`, `PermitEmptyPasswords yes`.
+  - ufw state comes from `ENABLED=` in world-readable `/etc/ufw/ufw.conf` instead of
+    `ufw status` (root-only); it is the configured state, not live rules. Not installed is
+    `info`, since other firewalls (nftables) may be in use.
+  - fail2ban state comes from `services::show` (systemctl, no root needed); `services::show`
+    was split out of `services::status` so an unknown unit is data, not an error.
+  - Accounts: other UID 0 accounts (`/etc/passwd`), empty password fields (`/etc/shadow`,
+    root only; locked `!`/`*` are not empty), `sudo`/`admin` group members (`info`).
+  - File modes: `/etc/shadow` must have no "other" bits, `/etc/passwd` and `/etc/group`
+    no group/other write bits.
 - **Output**: `print` in `main.rs` writes to stdout explicitly and treats a closed pipe
   (`syskit ... | head`) as success; `println!` used to panic there.
 - `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
@@ -174,8 +190,7 @@ update this file.
 4. ~~**services**: `list`, `failed`, `status <unit>` via `systemctl`.~~ Done.
 5. ~~**logs**: `errors` (`journalctl -p err -b`), `service <unit>`.~~ Done.
 6. ~~**maintenance**: `check` (upgradable, autoremovable, reboot required). apt only.~~ Done.
-7. **security**: `audit` (selected `sshd_config` settings, UFW and fail2ban status when
-   readable, UID 0 accounts). Each check reports `pass` / `warn` / `skipped (needs root)`.
+7. ~~**security**: `audit` (SSH, ufw, fail2ban, accounts, key file modes).~~ Done.
 8. **First mutating commands**: `services start|stop|restart <unit>` with confirmation.
 9. Release 0.1.0: man page, CI, package published.
 
@@ -197,7 +212,10 @@ MVP = phases 1–7 (read-only) plus packaging.
 ## Known limitations
 
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
-  `services list|failed|status`, `logs errors|service`, `maintenance check`.
+  `services list|failed|status`, `logs errors|service`, `maintenance check`,
+  `security audit`.
+- `security audit` without root skips SSH and empty-password checks. The sudo-members check
+  looks only at Debian/Ubuntu group names (`sudo`, `admin`), not `wheel`.
 - `maintenance check` results are only as fresh as the last `apt update`, which syskit
   never runs. Running-kernel vs. installed-kernel comparison is not implemented.
 - Reading system logs needs root or membership in `systemd-journal`/`adm`; otherwise
@@ -213,6 +231,19 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 7: security module (read-only MVP complete)
+- Added `syskit security audit`; added `services::show` (used by `services status` and the
+  fail2ban check).
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  74 passed (52 unit, 22 integration) on CachyOS and in `rust:1-bookworm`. In Debian 12
+  and Ubuntu 22.04 with systemd as PID 1, openssh-server, ufw and fail2ban installed:
+  as `nobody` SSH and shadow checks were skipped; as root defaults gave
+  `PermitRootLogin without-password` (pass) and `PasswordAuthentication yes` (warn). After
+  adding `PermitRootLogin yes` in an `sshd_config.d` drop-in, enabling ufw, a second UID 0
+  account, an empty-password account in `sudo`, and `chmod 644 /etc/shadow`, each was
+  reported (6 warnings). Not verified: the fail2ban `pass` case (fail2ban did not run in
+  the containers: `failed` on Debian, `inactive` on Ubuntu, both reported as warnings).
 
 ### 2026-12-21 — Phase 6: maintenance module; broken-pipe fix
 - Added `syskit maintenance check` and `exec::exists`; moved `utc_time` to `format.rs`.
