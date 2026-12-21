@@ -1,6 +1,7 @@
 mod disk;
 mod exec;
 mod format;
+mod logs;
 mod network;
 mod services;
 mod system;
@@ -40,6 +41,9 @@ enum Module {
     /// systemd services
     #[command(subcommand)]
     Services(ServicesCmd),
+    /// systemd journal entries
+    #[command(subcommand)]
+    Logs(LogsCmd),
 }
 
 #[derive(Subcommand)]
@@ -90,6 +94,26 @@ enum ServicesCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum LogsCmd {
+    /// Show recent errors (priority err and above) from the current boot
+    Errors(LinesArg),
+    /// Show recent journal entries of one service
+    Service {
+        /// Unit name, e.g. ssh or ssh.service
+        unit: String,
+        #[command(flatten)]
+        lines: LinesArg,
+    },
+}
+
+#[derive(clap::Args)]
+struct LinesArg {
+    /// Number of most recent entries to show
+    #[arg(short = 'n', long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    lines: u32,
+}
+
 fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
     if json {
         let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
@@ -112,6 +136,10 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Services(ServicesCmd::Failed) => print(&services::failed()?, cli.json),
         Module::Services(ServicesCmd::Status { unit }) => {
             print(&services::status(&unit)?, cli.json)
+        }
+        Module::Logs(LogsCmd::Errors(a)) => print(&logs::errors(a.lines)?, cli.json),
+        Module::Logs(LogsCmd::Service { unit, lines }) => {
+            print(&logs::service(&unit, lines.lines)?, cli.json)
         }
     }
 }

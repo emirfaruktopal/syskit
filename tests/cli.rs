@@ -227,3 +227,48 @@ fn services_status_of_unknown_unit_fails() {
         );
     }
 }
+
+fn json_or_no_journalctl(args: &[&str]) -> Option<serde_json::Value> {
+    if Command::new("journalctl").arg("--version").output().is_ok() {
+        return Some(json(args));
+    }
+    let out = syskit(args);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("install package 'systemd'"), "{stderr}");
+    None
+}
+
+#[test]
+fn logs_errors_only_contain_error_priorities() {
+    let Some(value) = json_or_no_journalctl(&["logs", "errors", "-n", "20", "--json"]) else {
+        return;
+    };
+    let entries = value.as_array().unwrap();
+    assert!(entries.len() <= 20);
+    for entry in entries {
+        let priority = entry["priority"].as_str().unwrap();
+        assert!(
+            ["emerg", "alert", "crit", "err"].contains(&priority),
+            "{entry}"
+        );
+        assert!(entry["time"].as_str().unwrap().ends_with('Z'));
+    }
+}
+
+#[test]
+fn logs_service_of_unknown_unit_is_empty() {
+    if let Some(value) =
+        json_or_no_journalctl(&["logs", "service", "syskit-no-such-unit", "--json"])
+    {
+        assert_eq!(value, serde_json::json!([]));
+    }
+}
+
+#[test]
+fn logs_rejects_zero_lines() {
+    assert_eq!(
+        syskit(&["logs", "errors", "-n", "0"]).status.code(),
+        Some(2)
+    );
+}

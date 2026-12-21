@@ -3,6 +3,8 @@ use std::process::Command;
 
 /// Runs `program` with `args` passed as separate argv entries (never through a shell) and
 /// returns stdout. `package` names the Debian package to suggest when the tool is missing.
+/// Stderr of a successful run is forwarded as warnings (e.g. journalctl's notice that the
+/// caller cannot see system logs), so partial results are never shown as complete.
 pub fn run(program: &str, args: &[&str], package: &str) -> Result<String, String> {
     let output = Command::new(program)
         .args(args)
@@ -21,6 +23,11 @@ pub fn run(program: &str, args: &[&str], package: &str) -> Result<String, String
             output.status,
             stderr.trim()
         ));
+    }
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        if !line.trim().is_empty() {
+            eprintln!("syskit: warning: {program}: {line}");
+        }
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }

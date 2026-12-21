@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 4 done (services module, read-only). Version 0.1.0, not released.**
+**Phase 5 done (logs module). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
@@ -21,7 +21,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `.deb` build script | Implemented, verified in Debian 12 container |
 | `syskit network interfaces`, `network ports` | Implemented |
 | `syskit services list` (`--all`), `services failed`, `services status <unit>` | Implemented |
-| Logs, maintenance, security modules | Planned (see phases) |
+| `syskit logs errors`, `logs service <unit>` (`-n/--lines`) | Implemented |
+| Maintenance, security modules | Planned (see phases) |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
@@ -30,7 +31,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc
 src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
 src/format.rs         shared human formatting (bytes, durations, aligned tables)
-src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors)
+src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors,
+                      stderr of successful runs forwarded as warnings)
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
 tests/cli.rs          integration tests that run the built binary
 scripts/build-deb.sh  builds the .deb with dpkg-deb
@@ -117,6 +119,15 @@ cargo run -- system info --json
   passed after `--` so names starting with `-` are never read as options. A unit whose
   `LoadState` is `not-found` is reported as an error (exit 1). "since" is
   `StateChangeTimestamp` (as `systemctl status` shows), not the last activation time.
+- **logs** reads `journalctl --output=json` and decodes each field as journalctl encodes
+  it: a string, an array of byte values (non-UTF-8, decoded lossily) or an array for
+  repeated fields. Times are UTC ISO 8601 (`...Z`), converted in code without a date
+  crate; JSON also has the raw `timestamp_us`. The unit is passed as `--unit=<name>` so it
+  stays one argument. An unknown unit gives an empty list, as journalctl does.
+  `logs errors` is `--priority=err --boot` (emerg..err, current boot); `-n/--lines`
+  (default 50, minimum 1) limits entries to the most recent ones.
+- `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
+  such as journalctl's "not seeing messages from other users" are not hidden.
 - Mount points that cannot be read (e.g. Docker mounts as non-root) are skipped with one
   `syskit: warning:` line on stderr giving the count and the first error; the command
   still succeeds with the rest.
@@ -144,7 +155,7 @@ update this file.
 2. ~~**disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.~~ Done.
 3. ~~**network**: `interfaces` (`ip -json address`), `ports` (`ss -H -tuln -p`).~~ Done.
 4. ~~**services**: `list`, `failed`, `status <unit>` via `systemctl`.~~ Done.
-5. **logs**: `errors` (`journalctl -p err -b`), `service <unit>`.
+5. ~~**logs**: `errors` (`journalctl -p err -b`), `service <unit>`.~~ Done.
 6. **maintenance**: `check` (upgradable packages via simulated apt, `/var/run/reboot-required`,
    autoremovable packages via `apt-get -s autoremove`). Debian/Ubuntu only.
 7. **security**: `audit` (selected `sshd_config` settings, UFW and fail2ban status when
@@ -170,7 +181,10 @@ MVP = phases 1–7 (read-only) plus packaging.
 ## Known limitations
 
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
-  `services list|failed|status`.
+  `services list|failed|status`, `logs errors|service`.
+- Reading system logs needs root or membership in `systemd-journal`/`adm`; otherwise
+  journalctl fails ("insufficient permissions") and syskit exits 1 with that message.
+- "Analyze log files" (plain files under /var/log) is still undefined and not implemented.
 - Services commands need a host booted with systemd; in plain containers they fail with
   systemctl's own message.
 - Not yet covered from the original network scope: DNS settings, connectivity check.
@@ -181,6 +195,17 @@ MVP = phases 1–7 (read-only) plus packaging.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 5: logs module
+- Added `syskit logs errors` and `logs service <unit>` with `-n/--lines`.
+- `exec::run` now forwards stderr of successful commands as warnings.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  57 passed (38 unit, 19 integration) on CachyOS and in `rust:1-bookworm` (no
+  journalctl). Host output matched `journalctl -o short-iso --utc` (same entries, times).
+  `.deb` tested in Debian 12 and Ubuntu 22.04 with systemd as PID 1: an entry written with
+  `logger -p user.err` appeared in `logs errors` with its spacing intact; as `nobody` the
+  command exited 1 with journalctl's "insufficient permissions" message; removal clean.
+  Not verified: the warning path for a user who can read only their own journal.
 
 ### 2026-12-21 — Phase 4: services module (read-only)
 - Added `syskit services list [--all]`, `services failed`, `services status <unit>`.
