@@ -1,3 +1,4 @@
+mod disk;
 mod format;
 mod system;
 
@@ -27,12 +28,32 @@ enum Module {
     /// Operating system, kernel and resource information
     #[command(subcommand)]
     System(SystemCmd),
+    /// Filesystem usage, inodes and mounts
+    #[command(subcommand)]
+    Disk(DiskCmd),
 }
 
 #[derive(Subcommand)]
 enum SystemCmd {
     /// Show OS, kernel, uptime, CPU and memory summary
     Info,
+}
+
+#[derive(Subcommand)]
+enum DiskCmd {
+    /// Show size, used and available space per filesystem
+    Usage(DiskArgs),
+    /// Show inode usage per filesystem
+    Inodes(DiskArgs),
+    /// List mounted filesystems with their options
+    Mounts(DiskArgs),
+}
+
+#[derive(clap::Args)]
+struct DiskArgs {
+    /// Include pseudo filesystems (tmpfs, proc, overlay, squashfs, ...) and repeated sources
+    #[arg(long)]
+    all: bool,
 }
 
 fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
@@ -48,6 +69,9 @@ fn print<T: Serialize + Display>(report: &T, json: bool) -> Result<(), String> {
 fn run(cli: Cli) -> Result<(), String> {
     match cli.module {
         Module::System(SystemCmd::Info) => print(&system::collect()?, cli.json),
+        Module::Disk(DiskCmd::Usage(a)) => print(&disk::usage(a.all)?, cli.json),
+        Module::Disk(DiskCmd::Inodes(a)) => print(&disk::inodes(a.all)?, cli.json),
+        Module::Disk(DiskCmd::Mounts(a)) => print(&disk::mounts(a.all)?, cli.json),
     }
 }
 

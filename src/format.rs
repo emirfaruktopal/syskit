@@ -26,9 +26,54 @@ pub fn duration(seconds: u64) -> String {
     }
 }
 
+pub fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
+    let mut widths: Vec<usize> = headers.iter().map(|h| h.chars().count()).collect();
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let line = |cells: Vec<&str>| {
+        let last = cells.len() - 1;
+        let mut out = String::new();
+        for (i, cell) in cells.into_iter().enumerate() {
+            if i == last {
+                out.push_str(cell);
+            } else {
+                out.push_str(&format!("{cell:<w$}  ", w = widths[i]));
+            }
+        }
+        out.push('\n');
+        out
+    };
+    let mut out = line(headers.to_vec());
+    for row in rows {
+        out.push_str(&line(row.iter().map(String::as_str).collect()));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aligns_table_columns() {
+        let rows = vec![
+            vec!["/dev/sda1".to_string(), "ext4".to_string(), "/".to_string()],
+            vec![
+                "srv:/x".to_string(),
+                "nfs4".to_string(),
+                "/mnt/a b".to_string(),
+            ],
+        ];
+        assert_eq!(
+            table(&["Source", "Type", "Mounted on"], &rows),
+            "Source     Type  Mounted on\n\
+             /dev/sda1  ext4  /\n\
+             srv:/x     nfs4  /mnt/a b\n"
+        );
+    }
 
     #[test]
     fn formats_bytes() {

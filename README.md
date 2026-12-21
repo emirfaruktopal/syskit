@@ -2,7 +2,7 @@
 
 A lightweight command-line toolkit for Linux system administrators.
 
-> Early development: only `syskit system info` is implemented so far.
+> Early development: `system` and `disk` modules are implemented so far.
 
 ## Usage
 
@@ -10,6 +10,9 @@ A lightweight command-line toolkit for Linux system administrators.
 syskit --help
 syskit system info
 syskit system info --json
+syskit disk usage
+syskit disk inodes
+syskit disk mounts --all
 ```
 
 ## Build

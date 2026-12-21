@@ -11,22 +11,23 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**Phase 1 done (skeleton + first command). Version 0.1.0, not released.**
+**Phase 2 done (disk module). Version 0.1.0, not released.**
 
 | Feature | Status |
 |---|---|
 | CLI skeleton, `--help`, per-module help, global `--json` | Implemented |
 | `syskit system info` | Implemented |
+| `syskit disk usage`, `disk inodes`, `disk mounts` (`--all`) | Implemented |
 | `.deb` build script | Implemented, verified in Debian 12 container |
-| Disk, network, services, logs, maintenance, security modules | Planned (see phases) |
+| Network, services, logs, maintenance, security modules | Planned (see phases) |
 | Commands that change the system | Planned for after the read-only MVP |
 
 ## Architecture
 
 ```
-Cargo.toml            dependencies: clap (derive), serde (derive), serde_json
+Cargo.toml            dependencies: clap (derive), serde (derive), serde_json, libc
 src/main.rs           CLI definition (clap), dispatch, output selection, exit codes
-src/format.rs         shared human formatting (bytes, durations)
+src/format.rs         shared human formatting (bytes, durations, aligned tables)
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
 tests/cli.rs          integration tests that run the built binary
 scripts/build-deb.sh  builds the .deb with dpkg-deb
@@ -83,8 +84,19 @@ cargo run -- system info --json
 
 ## Technical decisions
 
-- **clap** for nested subcommands and generated help; **serde/serde_json** for `--json`.
-  No other runtime dependencies; prefer reading `/proc`/`/sys` over adding crates.
+- **clap** for nested subcommands and generated help; **serde/serde_json** for `--json`;
+  **libc** for `statvfs64`, which the standard library does not expose. No other runtime
+  dependencies; prefer reading `/proc`/`/sys` over adding crates.
+- **disk** reads `/proc/self/mounts` and calls `statvfs64` per mount point instead of
+  parsing `df`: `df` output cannot be split reliably when sources or mount points contain
+  spaces. `statvfs64` (not `statvfs`) keeps 64-bit block counts on 32-bit targets.
+  Numbers match `df` (use % rounded up the same way: `used / (used + available)`).
+- **disk default view** hides pseudo/virtual filesystem types (`PSEUDO_FS` in
+  `src/disk.rs`: tmpfs, proc, overlay, squashfs, ...) and, for `usage`/`inodes`, repeated
+  sources (bind mounts, btrfs subvolumes show identical numbers). `--all` shows everything.
+- Mount points that cannot be read (e.g. Docker mounts as non-root) are skipped with one
+  `syskit: warning:` line on stderr giving the count and the first error; the command
+  still succeeds with the rest.
 - Errors are `Result<_, String>` with the failing path or tool in the message. Revisit if
   callers need to tell error kinds apart (e.g. permission vs. missing tool).
 - JSON uses raw values (bytes, seconds); human output uses formatted values.
@@ -106,7 +118,7 @@ Each phase: implement, unit-test parsers with fixtures, integration-test the bin
 update this file.
 
 1. ~~Skeleton, output layer, `system info`, `.deb` build.~~ Done.
-2. **disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.
+2. ~~**disk**: `usage` and `inodes` (per mounted filesystem), `mounts`.~~ Done.
 3. **network**: `interfaces` (`/sys/class/net` + `ip -json addr`), `ports` (`ss -H -tuln`).
 4. **services**: `list`, `failed`, `status <unit>` via `systemctl` (verify JSON output
    support on the oldest target systemd before relying on it).
@@ -135,11 +147,22 @@ MVP = phases 1–7 (read-only) plus packaging.
 
 ## Known limitations
 
-- Only `system info` exists.
+- Implemented commands: `system info`, `disk usage|inodes|mounts`.
+- `inodes` shows `-` for filesystems without a fixed inode count (btrfs, vfat).
+- FUSE mounts such as AppImages are not filtered and show as 100% used (read-only images).
+- A hung network mount (e.g. unreachable NFS) blocks `disk usage`/`inodes`, as with `df`.
 - `.deb` build is verified on Debian 12 (amd64) only; Ubuntu not yet tested.
 - No CI.
 
 ## Development history
+
+### 2026-12-21 — Phase 2: disk module
+- Added `syskit disk usage`, `disk inodes`, `disk mounts`, each with `--all`.
+- Added `libc` dependency (statvfs64) and a shared `format::table` helper.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  29 passed (19 unit, 10 integration) on CachyOS and in `rust:1-bookworm`. Output compared
+  with `df` on the host (same sizes and Use%). `.deb` rebuilt (still `libc6 (>= 2.34)`),
+  installed in `debian:bookworm`, disk commands ran as `nobody`, package removed cleanly.
 
 ### 2026-12-21 — Phase 1: skeleton, `system info`, packaging
 - Created the Rust project (`syskit`), CLI with `system info` and global `--json`.
