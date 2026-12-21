@@ -11,8 +11,9 @@ use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Text};
-use ratatui::widgets::{Block, Paragraph, Tabs};
+use ratatui::widgets::{Block, Clear, Paragraph, Tabs, Wrap};
 
+use crate::services::{Action, Status};
 use crate::{disk, logs, maintenance, network, security, services, system};
 
 const TABS: [&str; 7] = [
@@ -26,8 +27,8 @@ const TABS: [&str; 7] = [
 ];
 const SERVICES_TAB: usize = 3;
 const LOG_LINES: u32 = 200;
-const HELP: &str =
-    "←/→ tab  ↑/↓ PgUp/PgDn move  r refresh  q quit  Services: Enter status, l logs  Esc back";
+const HELP: &str = "←/→ tab  ↑/↓ PgUp/PgDn move  r refresh  q quit  \
+                    Services: Enter status, l logs, s start, t stop, R restart, a all  Esc back";
 
 struct Page {
     text: String,
@@ -46,7 +47,7 @@ fn page<T: Display>(result: Result<T, String>) -> Page {
     }
 }
 
-fn load_tab(tab: usize) -> Page {
+fn load_tab(tab: usize, all_units: bool) -> Page {
     match tab {
         0 => page(system::collect()),
         1 => page(disk::usage(false)),
@@ -58,7 +59,7 @@ fn load_tab(tab: usize) -> Page {
             ),
             units: Vec::new(),
         },
-        3 => match services::list(false) {
+        3 => match services::list(all_units) {
             Ok(list) => Page {
                 text: list.to_string(),
                 units: list.0.iter().map(|s| s.unit.clone()).collect(),
@@ -71,17 +72,15 @@ fn load_tab(tab: usize) -> Page {
     }
 }
 
+/// Work a key press asks for that needs the system, done outside the pure `App::handle`.
 #[derive(Debug, PartialEq)]
-enum Fetch {
+enum Request {
     Status(String),
     Logs(String),
-}
-
-fn fetch(request: &Fetch) -> (String, Page) {
-    match request {
-        Fetch::Status(unit) => (format!("{unit} status"), page(services::status(unit))),
-        Fetch::Logs(unit) => (format!("{unit} logs"), page(logs::service(unit, LOG_LINES))),
-    }
+    /// Check root and the unit, then ask for confirmation.
+    Prepare(Action, String),
+    /// Confirmed: change the unit.
+    Apply(Action, Status),
 }
 
 struct Overlay {
@@ -90,12 +89,26 @@ struct Overlay {
     cursor: usize,
 }
 
+impl Overlay {
+    fn new(title: String, page: Page) -> Option<Self> {
+        Some(Overlay {
+            title,
+            page,
+            cursor: 0,
+        })
+    }
+}
+
 #[derive(Default)]
 struct App {
     pages: [Option<Page>; 7],
     tab: usize,
     cursor: usize,
     overlay: Option<Overlay>,
+    /// A service change waiting for `y`; any other key cancels it.
+    confirm: Option<(Action, Status)>,
+    /// Services tab lists inactive units too, so a stopped unit can be started again.
+    all_units: bool,
     header: String,
     warning: Option<String>,
     quit: bool,
@@ -130,12 +143,19 @@ impl App {
         page.units.get(self.cursor.checked_sub(1)?).cloned()
     }
 
-    /// Updates state for one key press; returns data to fetch for a detail view.
-    fn handle(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Option<Fetch> {
+    /// Updates state for one key press; returns work that needs the system.
+    fn handle(&mut self, code: KeyCode, modifiers: KeyModifiers) -> Option<Request> {
         if modifiers.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('c') {
             self.quit = true;
             return None;
         }
+        if let Some((action, before)) = self.confirm.take() {
+            return (code == KeyCode::Char('y')).then_some(Request::Apply(action, before));
+        }
+        let change = |action| {
+            self.selected_unit()
+                .map(|unit| Request::Prepare(action, unit))
+        };
         match code {
             KeyCode::Esc | KeyCode::Char('q') if self.overlay.is_some() => self.overlay = None,
             KeyCode::Char('q') => self.quit = true,
@@ -153,11 +173,18 @@ impl App {
             KeyCode::Char(c @ '1'..='7') => self.switch_tab(c as usize - '1' as usize),
             KeyCode::Char('r') => self.pages[self.tab] = None,
             KeyCode::Enter if self.tab == SERVICES_TAB => {
-                return self.selected_unit().map(Fetch::Status);
+                return self.selected_unit().map(Request::Status);
             }
             KeyCode::Char('l') if self.tab == SERVICES_TAB => {
-                return self.selected_unit().map(Fetch::Logs);
+                return self.selected_unit().map(Request::Logs);
             }
+            KeyCode::Char('a') if self.tab == SERVICES_TAB => {
+                self.all_units = !self.all_units;
+                self.pages[SERVICES_TAB] = None;
+            }
+            KeyCode::Char('s') if self.tab == SERVICES_TAB => return change(Action::Start),
+            KeyCode::Char('t') if self.tab == SERVICES_TAB => return change(Action::Stop),
+            KeyCode::Char('R') if self.tab == SERVICES_TAB => return change(Action::Restart),
             _ => {}
         }
         None
@@ -207,6 +234,26 @@ impl App {
                 .scroll((offset as u16, 0)),
             body,
         );
+
+        if let Some((action, before)) = &self.confirm {
+            let question = services::confirmation_question(*action, before);
+            let width = question.chars().count() as u16 + 4;
+            let area = body.centered(Constraint::Length(width), Constraint::Length(4));
+            frame.render_widget(Clear, area);
+            frame.render_widget(
+                Paragraph::new(vec![
+                    Line::from(question),
+                    Line::from("y confirm, any other key cancels").dim(),
+                ])
+                .wrap(Wrap { trim: true })
+                .block(
+                    Block::bordered()
+                        .title("Changes the system")
+                        .fg(Color::Yellow),
+                ),
+                area,
+            );
+        }
 
         let status = match &self.warning {
             Some(w) => Line::from(format!("warning: {w}")).fg(Color::Yellow),
@@ -353,7 +400,7 @@ fn event_loop(terminal: &mut DefaultTerminal, capture: &mut StderrCapture) -> Re
     while !app.quit {
         if app.pages[app.tab].is_none() {
             draw(terminal, &app)?;
-            app.pages[app.tab] = Some(load_tab(app.tab));
+            app.pages[app.tab] = Some(load_tab(app.tab, app.all_units));
             app.cursor = app.cursor.min(app.view_len().saturating_sub(1));
             app.header = header();
             app.warning = capture.take_last_line();
@@ -365,16 +412,33 @@ fn event_loop(terminal: &mut DefaultTerminal, capture: &mut StderrCapture) -> Re
         if key.kind != KeyEventKind::Press {
             continue;
         }
-        app.warning = None;
-        if let Some(request) = app.handle(key.code, key.modifiers) {
-            let (title, page) = fetch(&request);
-            app.overlay = Some(Overlay {
-                title,
-                page,
-                cursor: 0,
-            });
-            app.warning = capture.take_last_line();
+        match app.handle(key.code, key.modifiers) {
+            None => {}
+            Some(Request::Status(unit)) => {
+                app.overlay = Overlay::new(format!("{unit} status"), page(services::status(&unit)));
+            }
+            Some(Request::Logs(unit)) => {
+                let logs = page(logs::service(&unit, LOG_LINES));
+                app.overlay = Overlay::new(format!("{unit} logs"), logs);
+            }
+            Some(Request::Prepare(action, unit)) => match services::prepare(action, &unit) {
+                Ok(before) => app.confirm = Some((action, before)),
+                Err(e) => {
+                    let title = format!("{} {unit}", action.verb());
+                    app.overlay = Overlay::new(title, page::<String>(Err(e)));
+                }
+            },
+            Some(Request::Apply(action, before)) => {
+                let title = format!("{} {}", action.verb(), before.unit);
+                // systemctl waits until the unit has changed, which can take a while.
+                let running = page(Ok::<_, String>(format!("Running systemctl {title}…")));
+                app.overlay = Overlay::new(title.clone(), running);
+                draw(terminal, &app)?;
+                app.overlay = Overlay::new(title, page(services::apply(action, &before)));
+                app.pages[SERVICES_TAB] = None;
+            }
         }
+        app.warning = capture.take_last_line();
     }
     Ok(())
 }
@@ -397,7 +461,7 @@ mod tests {
         app
     }
 
-    fn press(app: &mut App, code: KeyCode) -> Option<Fetch> {
+    fn press(app: &mut App, code: KeyCode) -> Option<Request> {
         app.handle(code, KeyModifiers::NONE)
     }
 
@@ -431,11 +495,11 @@ mod tests {
         press(&mut app, KeyCode::Down);
         assert_eq!(
             press(&mut app, KeyCode::Enter),
-            Some(Fetch::Status("cron.service".into()))
+            Some(Request::Status("cron.service".into()))
         );
         assert_eq!(
             press(&mut app, KeyCode::Char('l')),
-            Some(Fetch::Logs("cron.service".into()))
+            Some(Request::Logs("cron.service".into()))
         );
     }
 
@@ -472,6 +536,93 @@ mod tests {
         app.pages[0] = Some(page(Ok::<_, String>("x")));
         press(&mut app, KeyCode::Char('r'));
         assert!(app.pages[SERVICES_TAB].is_none() && app.pages[0].is_some());
+    }
+
+    fn cron_status() -> Status {
+        Status {
+            unit: "cron.service".into(),
+            description: "Cron".into(),
+            load_state: "loaded".into(),
+            unit_file_state: None,
+            active_state: "failed".into(),
+            sub_state: "failed".into(),
+            main_pid: None,
+            since: None,
+            unit_file: None,
+        }
+    }
+
+    #[test]
+    fn change_keys_prepare_the_selected_unit_only() {
+        let mut app = services_app();
+        assert_eq!(press(&mut app, KeyCode::Char('s')), None, "header row");
+        press(&mut app, KeyCode::End);
+        for (key, action) in [
+            ('s', Action::Start),
+            ('t', Action::Stop),
+            ('R', Action::Restart),
+        ] {
+            assert_eq!(
+                press(&mut app, KeyCode::Char(key)),
+                Some(Request::Prepare(action, "cron.service".into()))
+            );
+        }
+        app.tab = 0;
+        assert_eq!(press(&mut app, KeyCode::Char('s')), None);
+    }
+
+    #[test]
+    fn a_toggles_all_units_and_reloads_the_list() {
+        let mut app = services_app();
+        press(&mut app, KeyCode::Char('a'));
+        assert!(app.all_units && app.pages[SERVICES_TAB].is_none());
+        app.tab = 0;
+        press(&mut app, KeyCode::Char('a'));
+        assert!(app.all_units, "only on the Services tab");
+    }
+
+    #[test]
+    fn only_y_confirms_and_any_key_closes_the_dialog() {
+        let mut app = services_app();
+        app.confirm = Some((Action::Stop, cron_status()));
+        assert_eq!(
+            press(&mut app, KeyCode::Char('y')),
+            Some(Request::Apply(Action::Stop, cron_status()))
+        );
+        assert!(app.confirm.is_none());
+        for key in [
+            KeyCode::Char('n'),
+            KeyCode::Char('Y'),
+            KeyCode::Enter,
+            KeyCode::Esc,
+            KeyCode::Char('q'),
+        ] {
+            app.confirm = Some((Action::Stop, cron_status()));
+            assert_eq!(press(&mut app, key), None);
+            assert!(app.confirm.is_none() && !app.quit, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn renders_confirmation_dialog() {
+        let mut app = services_app();
+        app.confirm = Some((Action::Restart, cron_status()));
+        let mut terminal = Terminal::new(TestBackend::new(100, 12)).unwrap();
+        terminal.draw(|f| app.render(f)).unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        for text in [
+            "Changes the system",
+            "restart cron.service (currently failed (failed))?",
+            "y confirm",
+        ] {
+            assert!(screen.contains(text), "missing {text:?}");
+        }
     }
 
     #[test]

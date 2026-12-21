@@ -197,13 +197,7 @@ fn confirm(question: &str) -> Result<(), String> {
 fn change_service(action: services::Action, args: ChangeArgs, json: bool) -> Result<(), String> {
     let before = services::prepare(action, &args.unit)?;
     if !args.yes {
-        confirm(&format!(
-            "{} {} (currently {} ({}))?",
-            action.verb(),
-            before.unit,
-            before.active_state,
-            before.sub_state
-        ))?;
+        confirm(&services::confirmation_question(action, &before))?;
     }
     print(&services::apply(action, &before)?, json)
 }

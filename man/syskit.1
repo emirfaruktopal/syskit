@@ -53,7 +53,11 @@ Running
 .B syskit
 without a command opens it when standard input and output are a terminal; otherwise
 that is a usage error, as before.
-The UI only reads; it does not start, stop or restart services.
+Apart from starting, stopping and restarting services, the UI only reads.
+Those actions require root, as on the command line, and ask for confirmation in a
+dialog that only
+.B y
+accepts; any other key cancels.
 Problems are highlighted: failed units, audit warnings and errors in red.
 .IP
 Keys:
@@ -75,6 +79,13 @@ on the Services tab
 shows the selected service's status and
 .B l
 its last 200 journal entries,
+.BR s ,
+.B t
+and
+.B R
+start, stop and restart it (changes the system),
+.B a
+switches between active and all units,
 .B Esc
 returns;
 .B q

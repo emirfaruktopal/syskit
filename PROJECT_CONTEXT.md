@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.1.0 released (phases 1–9). Phase 10 (read-only terminal UI) done on master, unreleased.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
+**0.1.0 released (phases 1–9). Phases 10–11 (terminal UI with service actions) done on master, unreleased.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
 
 | Feature | Status |
 |---|---|
@@ -25,7 +25,8 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit maintenance check` (apt only) | Implemented |
 | `syskit security audit` | Implemented |
 | `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
-| `syskit ui` / `syskit` in a terminal: read-only dashboard | Implemented (unreleased) |
+| `syskit ui` / `syskit` in a terminal: dashboard | Implemented (unreleased) |
+| Service start/stop/restart from the UI (root, confirmation dialog) | Implemented (unreleased) |
 
 ## Architecture
 
@@ -177,7 +178,17 @@ cargo run -- system info --json
   - While the screen is in use, fd 2 is redirected to a `memfd` so syskit's own warnings
     are shown in the status line instead of drawn over the screen; the panic hook restores
     fd 2 before ratatui's hook restores the terminal.
-  - The UI never changes the system (service actions are planned for phase 11).
+  - The only UI actions that change the system are `s`/`t`/`R` (start/stop/restart) on
+    the Services tab. They reuse the CLI path: `services::prepare` (root and unit check,
+    so a non-root user gets the error instead of a dialog), a confirmation dialog showing
+    `services::confirmation_question` (shared with the CLI prompt), then
+    `services::apply`. Only `y` confirms; every other key, including `q` and Esc, cancels
+    (Ctrl-C still quits). The dialog state holds the `Status` read by `prepare`, so the
+    unit confirmed is the unit changed, even if the list is reloaded.
+  - `a` toggles the Services tab between active and all units (`services list --all`);
+    without it a stopped unit leaves the list and could not be started again from the UI.
+  - systemctl blocks until the unit has changed; the UI shows "Running systemctl …" and
+    waits (no timeout, as on the CLI). The Services list is reloaded afterwards.
 - **Output**: `print` in `main.rs` writes to stdout explicitly and treats a closed pipe
   (`syskit ... | head`) as success; `println!` used to panic there.
 - `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
@@ -191,7 +202,7 @@ cargo run -- system info --json
 - Optional data (OS name, CPU model) is `null` in JSON and `unknown` in text, rather than
   an error, because it is legitimately absent on some systems (e.g. no `model name` on ARM).
 - `[profile.release] strip = true` to keep the packaged binary small.
-- License: MIT (chosen at project start; confirm with the owner before first release).
+- License: MIT (chosen at project start; 0.1.0 was released under it).
 
 ## Safety rules for commands
 
@@ -226,7 +237,7 @@ update this file.
 8. ~~**First mutating commands**: `services start|stop|restart <unit>` with confirmation.~~ Done.
 9. ~~Release 0.1.0: man page, Debian changelog, CI, tag and GitHub release.~~ Done.
 10. ~~**Terminal UI** (read-only): tabs per module, refresh, service status and logs.~~ Done.
-11. Service start/stop/restart from the UI with a confirmation dialog (root only).
+11. ~~Service start/stop/restart from the UI with a confirmation dialog (root only).~~ Done.
 12. Release 0.2.0.
 
 MVP = phases 1–7 (read-only) plus packaging.
@@ -247,11 +258,13 @@ MVP = phases 1–7 (read-only) plus packaging.
 ## Known limitations
 
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
-  `services list|failed|status`, `logs errors|service`, `maintenance check`,
-  `security audit`.
+  `services list|failed|status|start|stop|restart`, `logs errors|service`,
+  `maintenance check`, `security audit`, `ui`.
 - UI: long lines are clipped (no horizontal scroll, no line wrap); no search; data is not
   refreshed automatically; the Network tab shows interfaces and ports only, the Disk tab
-  usage only (inodes and mounts are CLI only).
+  usage only (inodes and mounts are CLI only). Service actions work only from the
+  Services list, not from the status or log view; a long `stop` freezes the UI until
+  systemctl returns.
 - Service changes need real root (or sudo); polkit-only permissions are not used.
 - `security audit` without root skips SSH and empty-password checks. The sudo-members check
   looks only at Debian/Ubuntu group names (`sudo`, `admin`), not `wheel`.
@@ -272,6 +285,22 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Phase 11: service actions in the terminal UI
+- Added `s`/`t`/`R` (start/stop/restart) and `a` (all units) on the UI's Services tab,
+  with a confirmation dialog; `services::confirmation_question` now builds the question
+  for both the CLI prompt and the dialog. The UI's `Fetch` enum became `Request`. Man
+  page and README key tables updated. Corrected stale entries in this file (implemented
+  command list, license note).
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  91 passed (65 unit, 26 integration) on CachyOS; `groff -man -ww` no warnings. Release
+  build from `rust:1-bookworm` driven with tmux in Debian 12 with systemd as PID 1 and a
+  `sleep infinity` test unit: as `nobody`, `s` showed the "requires root" error and no
+  dialog; as root, Esc and `q` in the dialog changed nothing; `y` started the stopped
+  unit (found via `a`), restarted it (new main PID) and stopped it, each matching
+  `systemctl`; the dialog named the highlighted unit; a listed `not-found` unit gave
+  "unit ... not found". Not verified: a unit whose start fails, run from the UI (same
+  `services::apply` path as the CLI, tested in phase 8); Ubuntu.
 
 ### 2026-12-21 — Phase 10: read-only terminal UI
 - Added `syskit ui` (also bare `syskit` in a terminal), `src/ui.rs`, dependency

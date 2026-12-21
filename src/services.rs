@@ -136,6 +136,16 @@ pub fn prepare(action: Action, unit: &str) -> Result<Status, String> {
     status(unit)
 }
 
+pub fn confirmation_question(action: Action, before: &Status) -> String {
+    format!(
+        "{} {} (currently {} ({}))?",
+        action.verb(),
+        before.unit,
+        before.active_state,
+        before.sub_state
+    )
+}
+
 /// Performs `action` on the unit described by `before` (from [`prepare`]).
 pub fn apply(action: Action, before: &Status) -> Result<Change, String> {
     // --no-ask-password: fail instead of waiting for an interactive polkit prompt.

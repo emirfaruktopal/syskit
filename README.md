@@ -71,7 +71,7 @@ The package creates no files outside its own and syskit stores no data, so nothi
 - **Logs:** Errors (priority `err` and worse) from the current boot and the last entries of one service, with times in UTC.
 - **Maintenance:** Installed package count, age of the newest package index, upgradable packages with security updates marked, autoremovable packages and whether a reboot is required. `apt update` is never run.
 - **Security:** `PermitRootLogin`, `PasswordAuthentication` and `PermitEmptyPasswords` from `sshd -T`, ufw configuration, fail2ban state, extra UID 0 accounts, empty passwords, members of `sudo`/`admin`, and the modes of `/etc/shadow`, `/etc/passwd` and `/etc/group`. Each check is `pass`, `warn`, `info` or `skipped`; the command always exits 0.
-- **Dashboard:** Every module in one full-screen view. Failed units, audit warnings and errors are shown in red, and warnings that commands print appear in the status line. It only reads.
+- **Dashboard:** Every module in one full-screen view. Failed units, audit warnings and errors are shown in red, and warnings that commands print appear in the status line. Services can be started, stopped and restarted from it (root only, with a confirmation dialog); everything else only reads.
 
 ## CLI Usage
 
@@ -105,6 +105,8 @@ Exit codes: `0` success, `1` runtime error (printed as `syskit: error: ...`), `2
 | `PgUp` / `PgDn`, `Home` / `End`, `g` / `G` | Move by a page, to the top or to the bottom |
 | `Enter` (Services tab) | Show the selected service's status |
 | `l` (Services tab) | Show the selected service's last 200 journal entries |
+| `s` / `t` / `R` (Services tab) | Start / stop / restart the selected service (root only; `y` confirms, any other key cancels) |
+| `a` (Services tab) | Switch between active and all units |
 | `Esc` | Close the status or log view |
 | `r` | Reload the current tab |
 | `q`, `Ctrl+C` | Quit |
