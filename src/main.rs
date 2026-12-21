@@ -7,19 +7,21 @@ mod network;
 mod security;
 mod services;
 mod system;
+mod ui;
 
 use std::fmt::Display;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use serde::Serialize;
 
 #[derive(Parser)]
 #[command(
     name = "syskit",
     version,
-    about = "Linux system administration toolkit"
+    about = "Linux system administration toolkit",
+    after_help = "Run without a command in a terminal to open the interactive UI."
 )]
 struct Cli {
     /// Print machine-readable JSON instead of human-readable text
@@ -27,11 +29,13 @@ struct Cli {
     json: bool,
 
     #[command(subcommand)]
-    module: Module,
+    module: Option<Module>,
 }
 
 #[derive(Subcommand)]
 enum Module {
+    /// Interactive terminal dashboard of all modules (read-only)
+    Ui,
     /// Operating system, kernel and resource information
     #[command(subcommand)]
     System(SystemCmd),
@@ -205,7 +209,20 @@ fn change_service(action: services::Action, args: ChangeArgs, json: bool) -> Res
 }
 
 fn run(cli: Cli) -> Result<(), String> {
-    match cli.module {
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let module = match cli.module {
+        Some(module) => module,
+        None if interactive && !cli.json => Module::Ui,
+        None => Cli::command()
+            .error(
+                clap::error::ErrorKind::MissingSubcommand,
+                "a command is required outside an interactive terminal",
+            )
+            .exit(),
+    };
+    match module {
+        Module::Ui if cli.json => Err("the interactive UI has no JSON output".into()),
+        Module::Ui => ui::run(),
         Module::System(SystemCmd::Info) => print(&system::collect()?, cli.json),
         Module::Disk(DiskCmd::Usage(a)) => print(&disk::usage(a.all)?, cli.json),
         Module::Disk(DiskCmd::Inodes(a)) => print(&disk::inodes(a.all)?, cli.json),

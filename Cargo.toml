@@ -9,6 +9,7 @@ repository = "https://github.com/emirfaruktopal/syskit"
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
 libc = "0.2.192"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 

@@ -8,6 +8,9 @@ syskit \- Linux system administration toolkit
 .RI [ options ]
 .br
 .B syskit
+.RB [ ui ]
+.br
+.B syskit
 .RB [ \-h | \-\-help | \-V | \-\-version ]
 .SH DESCRIPTION
 .B syskit
@@ -40,6 +43,48 @@ Print help.
 .BR \-V ", " \-\-version
 Print the version.
 .SH COMMANDS
+.SS ui
+.TP
+.B syskit ui
+Interactive full-screen dashboard with one tab per module: system information, disk
+usage, network interfaces and ports, services, journal errors, maintenance and the
+security audit.
+Running
+.B syskit
+without a command opens it when standard input and output are a terminal; otherwise
+that is a usage error, as before.
+The UI only reads; it does not start, stop or restart services.
+Problems are highlighted: failed units, audit warnings and errors in red.
+.IP
+Keys:
+.B \(<-
+and
+.B \(->
+(or
+.BR Tab ,
+.BR 1 \(en 7 )
+switch tabs;
+.BR \(ua / \(da ,
+.BR PgUp / PgDn ,
+.BR Home / End
+move the cursor;
+.B r
+reloads the current tab;
+on the Services tab
+.B Enter
+shows the selected service's status and
+.B l
+its last 200 journal entries,
+.B Esc
+returns;
+.B q
+or
+.B Ctrl\-C
+quits.
+Data is loaded when a tab is first opened and on
+.BR r ;
+it is not refreshed automatically.
+Warnings that commands print are shown in the status line.
 .SS system
 .TP
 .B syskit system info
@@ -166,6 +211,7 @@ The message is printed to standard error as
 Usage error (unknown command or invalid option).
 .SH EXAMPLES
 .EX
+syskit
 syskit system info
 syskit disk usage \-\-json
 syskit logs service ssh \-n 100

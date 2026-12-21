@@ -6,7 +6,11 @@ A lightweight command-line toolkit for Linux system administrators.
 
 ## Usage
 
+Run `syskit` in a terminal for an interactive dashboard (tabs for every module; arrow keys,
+`Enter`/`l` on a service for its status/logs, `r` refresh, `q` quit). The dashboard only reads.
+
 ```bash
+syskit              # interactive UI (same as: syskit ui)
 syskit --help
 syskit system info
 syskit system info --json

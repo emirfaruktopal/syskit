@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.1.0 released (all planned phases 1–9 done).** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
+**0.1.0 released (phases 1–9). Phase 10 (read-only terminal UI) done on master, unreleased.** Tag `v0.1.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.1.0
 
 | Feature | Status |
 |---|---|
@@ -25,6 +25,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit maintenance check` (apt only) | Implemented |
 | `syskit security audit` | Implemented |
 | `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
+| `syskit ui` / `syskit` in a terminal: read-only dashboard | Implemented (unreleased) |
 
 ## Architecture
 
@@ -166,6 +167,17 @@ cargo run -- system info --json
     root only; locked `!`/`*` are not empty), `sudo`/`admin` group members (`info`).
   - File modes: `/etc/shadow` must have no "other" bits, `/etc/passwd` and `/etc/group`
     no group/other write bits.
+- **ui** (`src/ui.rs`, ratatui with its crossterm backend, default features off) is a
+  view over the existing module functions: each tab shows the report's `Display` text, so
+  the UI and CLI cannot disagree and no data code is duplicated. Tabs load on first visit
+  and on `r` (no background refresh). Key handling (`App::handle`) is pure and unit-tested;
+  rendering is tested with ratatui's `TestBackend`.
+  - Bare `syskit` opens the UI only when stdin and stdout are terminals; otherwise it is
+    still clap's usage error (exit 2), so scripts see no change.
+  - While the screen is in use, fd 2 is redirected to a `memfd` so syskit's own warnings
+    are shown in the status line instead of drawn over the screen; the panic hook restores
+    fd 2 before ratatui's hook restores the terminal.
+  - The UI never changes the system (service actions are planned for phase 11).
 - **Output**: `print` in `main.rs` writes to stdout explicitly and treats a closed pipe
   (`syskit ... | head`) as success; `println!` used to panic there.
 - `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
@@ -213,6 +225,9 @@ update this file.
 7. ~~**security**: `audit` (SSH, ufw, fail2ban, accounts, key file modes).~~ Done.
 8. ~~**First mutating commands**: `services start|stop|restart <unit>` with confirmation.~~ Done.
 9. ~~Release 0.1.0: man page, Debian changelog, CI, tag and GitHub release.~~ Done.
+10. ~~**Terminal UI** (read-only): tabs per module, refresh, service status and logs.~~ Done.
+11. Service start/stop/restart from the UI with a confirmation dialog (root only).
+12. Release 0.2.0.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -234,6 +249,9 @@ MVP = phases 1–7 (read-only) plus packaging.
 - Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
   `services list|failed|status`, `logs errors|service`, `maintenance check`,
   `security audit`.
+- UI: long lines are clipped (no horizontal scroll, no line wrap); no search; data is not
+  refreshed automatically; the Network tab shows interfaces and ports only, the Disk tab
+  usage only (inodes and mounts are CLI only).
 - Service changes need real root (or sudo); polkit-only permissions are not used.
 - `security audit` without root skips SSH and empty-password checks. The sudo-members check
   looks only at Debian/Ubuntu group names (`sudo`, `admin`), not `wheel`.
@@ -254,6 +272,21 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-21 — Phase 10: read-only terminal UI
+- Added `syskit ui` (also bare `syskit` in a terminal), `src/ui.rs`, dependency
+  `ratatui 0.30` (features: `crossterm` only); `Services` list made public for the UI;
+  man page section; man-page test now also covers commands without subcommands. The
+  `.deb` grew from about 460 KB to 560 KB.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  87 passed (61 unit, 26 integration) on CachyOS and in `rust:1-bookworm`. Driven with
+  tmux in Debian 12 with systemd as PID 1: all seven tabs rendered; a failed unit was
+  shown in red with the cursor highlight; Enter showed the unit status and `l` its
+  journal; as `nobody` the Logs tab showed the journalctl permission error; a fake `ss`
+  writing to stderr showed `warning: ss: ...` in the status line and nothing on the
+  screen; after `q` the shell prompt and stderr worked again. Bare `syskit` without a
+  terminal exits 2; `syskit ui` without a terminal exits 1.
+  Not verified: Ubuntu, terminals other than tmux's, very small terminal sizes.
 
 ### 2026-12-21 — Phase 9: 0.1.0 released
 - CI run 50807105677 on `c295b69` passed (test and deb jobs). Tagged that commit as

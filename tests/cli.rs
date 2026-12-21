@@ -368,7 +368,7 @@ fn man_page_documents_every_command() {
         let help = String::from_utf8(syskit(args).stdout).unwrap();
         help.split("Commands:\n")
             .nth(1)
-            .unwrap()
+            .unwrap_or("")
             .lines()
             .take_while(|l| l.starts_with("  "))
             .filter_map(|l| l.split_whitespace().next())
@@ -379,9 +379,26 @@ fn man_page_documents_every_command() {
     let modules = commands(&["--help"]);
     assert!(modules.len() >= 7, "{modules:?}");
     for module in modules {
-        for command in commands(&[&module, "--help"]) {
+        let subcommands = commands(&[&module, "--help"]);
+        if subcommands.is_empty() {
+            let entry = format!("syskit {module}");
+            assert!(man.contains(&entry), "man page lacks '{entry}'");
+        }
+        for command in subcommands {
             let entry = format!("syskit {module} {command}");
             assert!(man.contains(&entry), "man page lacks '{entry}'");
         }
     }
+}
+
+#[test]
+fn ui_needs_a_terminal_and_no_args_keeps_usage_error_in_scripts() {
+    let out = syskit(&["ui"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("needs a terminal"));
+    assert!(out.stdout.is_empty());
+
+    let out = syskit(&[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Usage"));
 }

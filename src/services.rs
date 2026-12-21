@@ -19,7 +19,7 @@ pub struct Service {
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Services(Vec<Service>);
+pub struct Services(pub Vec<Service>);
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Status {
