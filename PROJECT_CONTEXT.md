@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.2.0 released (phases 1–12). Phase 13 (live dashboard, `processes` module) done on master. Phase 14: 0.3.0 prepared (version, changelog, package verified); not yet tagged or released.** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
+**0.3.0 released (phases 1–14).** Tag `v0.3.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.3.0 (earlier: `v0.2.0`, `v0.1.0`).
 
 | Feature | Status |
 |---|---|
@@ -27,10 +27,10 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
 | `syskit ui` / `syskit` in a terminal: dashboard | Implemented (0.2.0) |
 | Service start/stop/restart from the UI (root, confirmation dialog) | Implemented (0.2.0) |
-| `syskit processes list` (`--sort cpu\|memory`, `-n`) | Implemented (unreleased) |
-| Live dashboard: Overview graphs and health list, background loading, auto refresh | Implemented (unreleased) |
-| UI tables: filter, sort by column, row details, mouse, help, pause | Implemented (unreleased) |
-| Terminate a process from the UI (SIGTERM, confirmation dialog) | Implemented (unreleased) |
+| `syskit processes list` (`--sort cpu\|memory`, `-n`) | Implemented (0.3.0) |
+| Live dashboard: Overview graphs and health list, background loading, auto refresh | Implemented (0.3.0) |
+| UI tables: filter, sort by column, row details, mouse, help, pause | Implemented (0.3.0) |
+| Terminate a process from the UI (SIGTERM, confirmation dialog) | Implemented (0.3.0) |
 
 ## Architecture
 
@@ -288,7 +288,7 @@ update this file.
 12. ~~Release 0.2.0.~~ Done.
 13. ~~Live dashboard: Overview graphs and health, background loading, auto refresh,
     filter/sort/details, mouse, help, `processes` module and process termination.~~ Done.
-14. Release 0.3.0. Prepared; tag `v0.3.0` and GitHub release still to do.
+14. ~~Release 0.3.0.~~ Done.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -339,6 +339,15 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-22 — Phase 14: 0.3.0 released
+- CI run 51044423763 on `f43c237` passed (test and deb jobs). Tagged that commit as
+  `v0.3.0` (annotated) and published the GitHub release with the CI-built
+  `syskit_0.3.0_amd64.deb` and `SHA256SUMS`; the release notes show the dashboard
+  screenshot from the tag.
+- Verification: the CI-built package passed `sha256sum -c`, installed in Debian 12,
+  reported 0.3.0 and was removed cleanly; the release assets were downloaded again and
+  `sha256sum -c` passed.
 
 ### 2026-12-22 — Phase 14 (part): 0.3.0 release preparation
 - Version 0.3.0 in `Cargo.toml`/`Cargo.lock`, man page header and a new
