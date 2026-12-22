@@ -361,6 +361,27 @@ fn service_change_help_marks_it_as_changing_the_system() {
 
 /// Every command listed by `--help` must be documented in the man page.
 #[test]
+fn processes_list_sorts_and_limits() {
+    let list = json(&["--json", "processes", "list", "--sort", "memory", "-n", "3"]);
+    let list = list.as_array().unwrap();
+    assert!(!list.is_empty() && list.len() <= 3, "{list:?}");
+    let memory: Vec<u64> = list
+        .iter()
+        .map(|p| p["memory_bytes"].as_u64().unwrap())
+        .collect();
+    assert!(memory.windows(2).all(|w| w[0] >= w[1]), "{memory:?}");
+    for key in ["pid", "user", "state", "cpu_percent", "command"] {
+        assert!(list[0].get(key).is_some(), "missing {key}");
+    }
+    let text = String::from_utf8(syskit(&["processes", "list", "-n", "1"]).stdout).unwrap();
+    assert!(text.starts_with("PID"), "{text}");
+    assert_eq!(
+        syskit(&["processes", "list", "-n", "0"]).status.code(),
+        Some(2)
+    );
+}
+
+#[test]
 fn man_page_documents_every_command() {
     let man = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/man/syskit.1"))
         .expect("man/syskit.1");

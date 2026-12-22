@@ -49,6 +49,10 @@ fn apt_get_simulate(action: &str) -> Result<String, String> {
     )
 }
 
+pub fn reboot_required() -> bool {
+    Path::new(REBOOT_REQUIRED).exists()
+}
+
 pub fn check() -> Result<Report, String> {
     if !exec::exists("apt-get") || !exec::exists("dpkg-query") {
         return Err(
@@ -62,7 +66,6 @@ pub fn check() -> Result<Report, String> {
     )?;
     let lists_newest = lists_mtime();
     let now = SystemTime::now();
-    let reboot_required = Path::new(REBOOT_REQUIRED).exists();
     let reboot_required_packages = fs::read_to_string(REBOOT_REQUIRED_PKGS)
         .map(|text| unique_lines(&text))
         .unwrap_or_default();
@@ -77,7 +80,7 @@ pub fn check() -> Result<Report, String> {
             .map(|d| d.as_secs()),
         upgradable: parse_upgrades(&apt_get_simulate("dist-upgrade")?)?,
         autoremovable: parse_removals(&apt_get_simulate("autoremove")?)?,
-        reboot_required,
+        reboot_required: reboot_required(),
         reboot_required_packages,
     })
 }

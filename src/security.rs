@@ -31,7 +31,7 @@ pub struct Check {
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Audit(Vec<Check>);
+pub struct Audit(pub Vec<Check>);
 
 fn check(id: &'static str, outcome: Outcome, detail: impl Into<String>) -> Check {
     Check {

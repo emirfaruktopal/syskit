@@ -33,11 +33,11 @@ pub struct Port {
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Interfaces(Vec<Interface>);
+pub struct Interfaces(pub Vec<Interface>);
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Ports(Vec<Port>);
+pub struct Ports(pub Vec<Port>);
 
 #[derive(Deserialize)]
 struct IpLink {

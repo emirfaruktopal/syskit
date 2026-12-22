@@ -1,4 +1,4 @@
-.TH SYSKIT 1 "2026-12-21" "syskit 0.2.0" "User Commands"
+.TH SYSKIT 1 "2026-12-22" "syskit 0.2.0" "User Commands"
 .SH NAME
 syskit \- Linux system administration toolkit
 .SH SYNOPSIS
@@ -14,7 +14,7 @@ syskit \- Linux system administration toolkit
 .RB [ \-h | \-\-help | \-V | \-\-version ]
 .SH DESCRIPTION
 .B syskit
-collects system, disk, network, service, log, package and security information
+collects system, process, disk, network, service, log, package and security information
 under one command.
 Output is human-readable text by default, or JSON with
 .BR \-\-json .
@@ -25,6 +25,7 @@ All commands are read-only except
 and
 .BR restart ,
 which change the system, require root and ask for confirmation.
+The interactive UI can also terminate a process, after confirmation.
 Read-only commands never require root; checks that need root report themselves as
 skipped instead.
 .PP
@@ -46,19 +47,25 @@ Print the version.
 .SS ui
 .TP
 .B syskit ui
-Interactive full-screen dashboard with one tab per module: system information, disk
-usage, network interfaces and ports, services, journal errors, maintenance and the
-security audit.
+Interactive full-screen dashboard.
 Running
 .B syskit
 without a command opens it when standard input and output are a terminal; otherwise
 that is a usage error, as before.
-Apart from starting, stopping and restarting services, the UI only reads.
-Those actions require root, as on the command line, and ask for confirmation in a
-dialog that only
-.B y
-accepts; any other key cancels.
-Problems are highlighted: failed units, audit warnings and errors in red.
+.IP
+The
+.B Overview
+tab shows live CPU use (with a history graph and one bar per core), memory, swap,
+load, network throughput, the fullest filesystems, the processes using the most CPU,
+and a health list of problems: failed services, filesystems or inodes over 75% full,
+high memory use, load above the CPU count and a pending reboot.
+The other tabs are tables: Processes, Services, Logs, Disk, Network (interfaces and
+listening ports, marked as reachable from the network or only from this host),
+Updates and Security.
+Live values are measured every 2 seconds; Services, Logs, Disk and Network reload every
+10 seconds, Updates and Security only on
+.BR r .
+Data is collected in the background, so the screen never waits for a slow command.
 .IP
 Keys:
 .B \(<-
@@ -66,35 +73,54 @@ and
 .B \(->
 (or
 .BR Tab ,
-.BR 1 \(en 7 )
+.BR 1 \(en 8 )
 switch tabs;
 .BR \(ua / \(da ,
 .BR PgUp / PgDn ,
 .BR Home / End
-move the cursor;
+move the cursor or scroll a detail view;
 .B r
-reloads the current tab;
-on the Services tab
+reloads now;
+.B p
+pauses and resumes live updates;
+.B /
+filters the rows of a table (Enter keeps the filter, Esc clears it);
+.B o
+sorts by the next column and
+.B O
+reverses the order;
 .B Enter
-shows the selected service's status and
-.B l
-its last 200 journal entries,
-.BR s ,
-.B t
-and
-.B R
-start, stop and restart it (changes the system),
+shows every field of the selected row, or a service's status;
 .B a
-switches between active and all units,
+shows all units, journal entries of every priority, or every filesystem;
+.B ?
+shows all keys;
 .B Esc
-returns;
+closes a view;
 .B q
 or
 .B Ctrl\-C
 quits.
-Data is loaded when a tab is first opened and on
-.BR r ;
-it is not refreshed automatically.
+The mouse selects tabs and rows and scrolls; it never confirms a change.
+.IP
+On the Services tab
+.BR s ,
+.B t
+and
+.B R
+start, stop and restart the selected service and
+.B l
+shows its last 200 journal entries.
+On the Processes tab
+.B x
+sends SIGTERM to the selected process; PID 1 is refused, and a process whose PID has
+since been reused by another is not signalled.
+These are the only actions that change the system.
+They ask for confirmation in a dialog that only
+.B y
+accepts; any other key cancels.
+Service changes require root, as on the command line; a process of another user can
+only be terminated as root.
 Warnings that commands print are shown in the status line.
 .SS system
 .TP
@@ -129,6 +155,16 @@ Interfaces with state, MAC address, MTU and IP addresses.
 .B syskit network ports
 Listening TCP and UDP sockets.
 Process names are shown only for sockets the caller may inspect.
+.SS processes
+.TP
+.B syskit processes list \fR[\fB\-\-sort cpu\fR|\fBmemory\fR] [\fB\-n\fR \fIN\fR]
+The
+.I N
+(default 20) processes using the most CPU or memory, with PID, user, state, CPU use
+and resident memory.
+CPU use is measured over half a second and is a share of one CPU, as in
+.BR top (1),
+so a process busy on two CPUs shows 200.
 .SS services
 Requires systemd.
 .TP
@@ -224,6 +260,7 @@ Usage error (unknown command or invalid option).
 .EX
 syskit
 syskit system info
+syskit processes list \-\-sort memory \-n 10
 syskit disk usage \-\-json
 syskit logs service ssh \-n 100
 sudo syskit security audit
@@ -231,6 +268,7 @@ sudo syskit services restart ssh
 .EE
 .SH SEE ALSO
 .BR df (1),
+.BR top (1),
 .BR ip (8),
 .BR ss (8),
 .BR systemctl (1),

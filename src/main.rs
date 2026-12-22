@@ -3,7 +3,9 @@ mod exec;
 mod format;
 mod logs;
 mod maintenance;
+mod metrics;
 mod network;
+mod processes;
 mod security;
 mod services;
 mod system;
@@ -34,7 +36,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Module {
-    /// Interactive terminal dashboard of all modules (read-only)
+    /// Interactive live dashboard of all modules
     Ui,
     /// Operating system, kernel and resource information
     #[command(subcommand)]
@@ -45,6 +47,9 @@ enum Module {
     /// Network interfaces and listening ports
     #[command(subcommand)]
     Network(NetworkCmd),
+    /// Running processes
+    #[command(subcommand)]
+    Processes(ProcessesCmd),
     /// systemd services
     #[command(subcommand)]
     Services(ServicesCmd),
@@ -88,6 +93,19 @@ enum NetworkCmd {
     Interfaces,
     /// List listening TCP and UDP ports (process names need permission to see them)
     Ports,
+}
+
+#[derive(Subcommand)]
+enum ProcessesCmd {
+    /// List the processes using the most CPU or memory
+    List {
+        /// What to sort by, highest first
+        #[arg(long, value_enum, default_value_t = processes::Sort::Cpu)]
+        sort: processes::Sort,
+        /// Number of processes to show
+        #[arg(short = 'n', long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..))]
+        lines: u32,
+    },
 }
 
 #[derive(Subcommand)]
@@ -223,6 +241,9 @@ fn run(cli: Cli) -> Result<(), String> {
         Module::Disk(DiskCmd::Mounts(a)) => print(&disk::mounts(a.all)?, cli.json),
         Module::Network(NetworkCmd::Interfaces) => print(&network::interfaces()?, cli.json),
         Module::Network(NetworkCmd::Ports) => print(&network::ports()?, cli.json),
+        Module::Processes(ProcessesCmd::List { sort, lines }) => {
+            print(&processes::list(sort, lines)?, cli.json)
+        }
         Module::Services(ServicesCmd::List { all }) => print(&services::list(all)?, cli.json),
         Module::Services(ServicesCmd::Failed) => print(&services::failed()?, cli.json),
         Module::Services(ServicesCmd::Status { unit }) => {

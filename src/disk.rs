@@ -71,7 +71,7 @@ pub struct Mounts(Vec<Mount>);
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Usage(Vec<Filesystem>);
+pub struct Usage(pub Vec<Filesystem>);
 
 #[derive(Serialize)]
 #[serde(transparent)]

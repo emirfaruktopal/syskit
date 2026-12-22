@@ -22,7 +22,7 @@ pub struct Entry {
 
 #[derive(Serialize)]
 #[serde(transparent)]
-pub struct Entries(Vec<Entry>);
+pub struct Entries(pub Vec<Entry>);
 
 fn journalctl(args: &[&str]) -> Result<Entries, String> {
     let text = exec::run("journalctl", args, "systemd")?;
@@ -40,6 +40,12 @@ pub fn errors(lines: u32) -> Result<Entries, String> {
         "--lines",
         &lines,
     ])
+}
+
+/// Last `lines` entries of any priority from the current boot.
+pub fn recent(lines: u32) -> Result<Entries, String> {
+    let lines = lines.to_string();
+    journalctl(&["--boot", "--output=json", "--no-pager", "--lines", &lines])
 }
 
 /// Last `lines` entries of one unit. An unknown unit yields no entries, as in journalctl.

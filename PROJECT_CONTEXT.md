@@ -2,8 +2,8 @@
 
 ## Purpose
 
-`syskit` is a lightweight command-line toolkit for Linux system administrators. It gathers
-system, disk, network, service, log, maintenance and security diagnostics under one
+`syskit` is a lightweight command-line toolkit and live terminal dashboard for Linux system
+administrators. It gathers system, process, disk, network, service, log, maintenance and security diagnostics under one
 command (`syskit <module> <command>`), with human-readable output by default and JSON
 output via `--json`. Primary target: Debian and Ubuntu, installed from a `.deb` package.
 
@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.2.0 released (phases 1–12).** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
+**0.2.0 released (phases 1–12). Phase 13 (live dashboard, `processes` module) done on master, unreleased.** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
 
 | Feature | Status |
 |---|---|
@@ -27,6 +27,10 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 | `syskit services start`, `stop`, `restart <unit>` (root, confirmation or `--yes`) | Implemented |
 | `syskit ui` / `syskit` in a terminal: dashboard | Implemented (0.2.0) |
 | Service start/stop/restart from the UI (root, confirmation dialog) | Implemented (0.2.0) |
+| `syskit processes list` (`--sort cpu\|memory`, `-n`) | Implemented (unreleased) |
+| Live dashboard: Overview graphs and health list, background loading, auto refresh | Implemented (unreleased) |
+| UI tables: filter, sort by column, row details, mouse, help, pause | Implemented (unreleased) |
+| Terminate a process from the UI (SIGTERM, confirmation dialog) | Implemented (unreleased) |
 
 ## Architecture
 
@@ -38,12 +42,18 @@ src/format.rs         shared formatting (bytes, durations, UTC times, aligned ta
 src/exec.rs           runs external tools safely (argv only, LC_ALL=C, clear errors,
                       stderr of successful runs forwarded as warnings)
 src/<module>.rs       one file per module: data collection, pure parsers, Display impl
+src/processes.rs      /proc/<pid> reading, CPU sampling, SIGTERM with PID-reuse check
+src/metrics.rs        live CPU (total and per core), network rate and process samples
+src/ui/mod.rs         terminal setup, event loop, background threads, stderr capture
+src/ui/app.rs         UI state and key/mouse handling; pure, returns work as Request
+src/ui/page.rs        module reports -> tables (cells with tone and sort value)
+src/ui/view.rs        drawing (ratatui widgets), tested with TestBackend
 tests/cli.rs          integration tests that run the built binary
 scripts/build-deb.sh  builds the .deb with dpkg-deb
 man/syskit.1          man page (roff), installed gzipped
 packaging/changelog   Debian changelog; its version must match Cargo.toml
 .github/workflows/ci.yml  fmt, clippy, tests, man lint; builds and install-tests the .deb
-assets/               README banner (PNG, 2160x720)
+assets/               README banner (PNG, 2160x720) and dashboard screenshot
 CONTRIBUTING.md, CODE_OF_CONDUCT.md  contributor guide, Contributor Covenant 2.1
 LICENSE, LICENSE-CC-BY-4.0  MIT for code; CC-BY-4.0 for README and assets/
 ```
@@ -174,27 +184,52 @@ cargo run -- system info --json
     root only; locked `!`/`*` are not empty), `sudo`/`admin` group members (`info`).
   - File modes: `/etc/shadow` must have no "other" bits, `/etc/passwd` and `/etc/group`
     no group/other write bits.
-- **ui** (`src/ui.rs`, ratatui with its crossterm backend, default features off) is a
-  view over the existing module functions: each tab shows the report's `Display` text, so
-  the UI and CLI cannot disagree and no data code is duplicated. Tabs load on first visit
-  and on `r` (no background refresh). Key handling (`App::handle`) is pure and unit-tested;
-  rendering is tested with ratatui's `TestBackend`.
+- **ui** (`src/ui/`, ratatui with its crossterm backend, default features off). Rewritten
+  in phase 13 from a text view of each report into a live dashboard.
+  - Eight tabs: Overview, Processes, Services, Logs, Disk, Network, Updates, Security.
+    Tables are built from the same module functions as the CLI (`page.rs` turns each
+    report into rows), so no data code is duplicated; the CLI `Display` output is
+    unchanged.
+  - **Nothing blocks the screen.** Every load and action runs on its own thread and
+    returns a message; a sampler thread sends live values every 2 s. A load carries an
+    id, and a result whose id is no longer current (after `r` or `a`) is dropped, so old
+    data never replaces new data. Only one `systemctl` change runs at a time.
+  - Refresh: live values every 2 s (pause with `p`); Services, Logs, Disk, Network and
+    the Overview's health data every 10 s; Updates and Security (apt simulation, `sshd
+    -T`) only on `r`, because they are slow and rarely change.
+  - CPU % comes from `/proc/stat` deltas (iowait counted as idle, guest time not counted
+    twice). Network rate sums hardware interfaces only (those with
+    `/sys/class/net/<if>/device`), because bridges, VPNs and veths repeat the same
+    traffic; without any (containers) all but `lo` are summed. Process CPU is the share of
+    one CPU, as in `top`.
+  - Health list: failed services, filesystems or inodes ≥75% full (≥90% red), memory
+    ≥75% used, 5-minute load above the CPU count, `/var/run/reboot-required`.
+  - Network ports are marked "this host" when bound to a loopback address (also
+    `::ffff:127.0.0.1` and `%lo` suffixes), otherwise "network".
+  - Tables: `/` filters on any cell (case-insensitive), `o`/`O` sort by column (numeric
+    columns highest first), `Enter` shows every field. After a reload the cursor follows
+    its row by key (unit name, or PID with start time), except on the first line, where
+    it stays so a live list keeps showing its top.
+  - Changes: `s`/`t`/`R` on Services (as before: `services::prepare`, dialog,
+    `services::apply`) and `x` on Processes (SIGTERM). Only `y` confirms; any other key
+    cancels. A dialog result that arrives after the user moved to another tab, the
+    filter, help or a detail view is ignored, so keys meant for those never answer it.
+    The mouse selects tabs and rows and scrolls, but is ignored while a dialog is open.
+  - `processes::terminate` refuses PID 1, checks that the PID still has the start time
+    seen in the list (otherwise the PID was reused and nothing is sent), and reports
+    "belongs to another user" on EPERM instead of escalating.
+  - Process commands are user-controlled, so control characters are removed before
+    drawing (CLI `Display` and UI wrapping), preventing terminal escape injection.
+  - Colors use the 256-color palette (amber accent, matching the README banner), which
+    also works over SSH; terminals smaller than 60x16 get a notice instead of a broken
+    layout.
   - Bare `syskit` opens the UI only when stdin and stdout are terminals; otherwise it is
     still clap's usage error (exit 2), so scripts see no change.
   - While the screen is in use, fd 2 is redirected to a `memfd` so syskit's own warnings
-    are shown in the status line instead of drawn over the screen; the panic hook restores
-    fd 2 before ratatui's hook restores the terminal.
-  - The only UI actions that change the system are `s`/`t`/`R` (start/stop/restart) on
-    the Services tab. They reuse the CLI path: `services::prepare` (root and unit check,
-    so a non-root user gets the error instead of a dialog), a confirmation dialog showing
-    `services::confirmation_question` (shared with the CLI prompt), then
-    `services::apply`. Only `y` confirms; every other key, including `q` and Esc, cancels
-    (Ctrl-C still quits). The dialog state holds the `Status` read by `prepare`, so the
-    unit confirmed is the unit changed, even if the list is reloaded.
-  - `a` toggles the Services tab between active and all units (`services list --all`);
-    without it a stopped unit leaves the list and could not be started again from the UI.
-  - systemctl blocks until the unit has changed; the UI shows "Running systemctl …" and
-    waits (no timeout, as on the CLI). The Services list is reloaded afterwards.
+    are shown in the status line instead of drawn over the screen. A warning repeated by
+    automatic reloads is shown once. The panic hook restores fd 2 and the mouse mode
+    before ratatui restores the terminal, and exits the process when a background thread
+    panics.
 - **Output**: `print` in `main.rs` writes to stdout explicitly and treats a closed pipe
   (`syskit ... | head`) as success; `println!` used to panic there.
 - `exec::run` forwards a successful tool's stderr as `syskit: warning:` lines, so notices
@@ -251,6 +286,8 @@ update this file.
 10. ~~**Terminal UI** (read-only): tabs per module, refresh, service status and logs.~~ Done.
 11. ~~Service start/stop/restart from the UI with a confirmation dialog (root only).~~ Done.
 12. ~~Release 0.2.0.~~ Done.
+13. ~~Live dashboard: Overview graphs and health, background loading, auto refresh,
+    filter/sort/details, mouse, help, `processes` module and process termination.~~ Done.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -271,14 +308,16 @@ MVP = phases 1–7 (read-only) plus packaging.
 
 ## Known limitations
 
-- Implemented commands: `system info`, `disk usage|inodes|mounts`, `network interfaces|ports`,
+- Implemented commands: `system info`, `processes list`, `disk usage|inodes|mounts`,
+  `network interfaces|ports`,
   `services list|failed|status|start|stop|restart`, `logs errors|service`,
   `maintenance check`, `security audit`, `ui`.
-- UI: long lines are clipped (no horizontal scroll, no line wrap); no search; data is not
-  refreshed automatically; the Network tab shows interfaces and ports only, the Disk tab
-  usage only (inodes and mounts are CLI only). Service actions work only from the
-  Services list, not from the status or log view; a long `stop` freezes the UI until
-  systemctl returns.
+- UI: long cells are cut at 44 characters and the last column at the window edge (no
+  horizontal scroll); `Enter` shows the full row. The Disk tab shows usage and inode use,
+  not mount options. Service actions work only from the Services list, not from the
+  status or log view. Process termination is SIGTERM only (no SIGKILL, no signal choice).
+  History graphs cover the last ~20 minutes and are lost on exit. Mouse clicks were tested
+  with unit tests only (tmux cannot send them).
 - Service changes need real root (or sudo); polkit-only permissions are not used.
 - `security audit` without root skips SSH and empty-password checks. The sudo-members check
   looks only at Debian/Ubuntu group names (`sudo`, `admin`), not `wheel`.
@@ -299,6 +338,31 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-22 — Phase 13: live dashboard and processes module
+- Rewrote the UI (`src/ui.rs` became `src/ui/` with `mod.rs`, `app.rs`, `page.rs`,
+  `view.rs`): Overview tab with CPU history graph and per-core bars, memory/swap/load,
+  network rate graphs with peak, fullest filesystems, top processes and a health list;
+  table tabs with colors per state, filter, column sort, row details; background loading
+  with automatic refresh and pause; mouse; help overlay; process termination.
+- Added `src/processes.rs` (`syskit processes list [--sort cpu|memory] [-n N]`) and
+  `src/metrics.rs`. Added `logs::recent`, `maintenance::reboot_required`; made the
+  report vectors of disk, network, logs and security public for the UI. No new
+  dependencies.
+- Man page, README (description, modules, keys, dashboard screenshot
+  `assets/syskit-dashboard.png`) and CONTRIBUTING (layout, adding a command) updated.
+- Verification: `cargo fmt`, `cargo clippy --all-targets -D warnings` clean; `cargo test`
+  112 passed (85 unit, 27 integration) on CachyOS and in `rust:1-bookworm`; `groff -man
+  -ww` no warnings. Release build from `rust:1-bookworm` driven with tmux in Debian 12
+  with systemd as PID 1: all eight tabs rendered; the Overview health list showed a
+  failed unit; `/fail` filtered Services to it and `Enter` showed its status; restarting
+  it showed systemctl's error on one line; `t` + `y` stopped a running unit; `x` + `y`
+  ended a process as root (checked in `/proc`); as `nobody`, stop gave the "requires
+  root" error and terminating root's process gave "belongs to another user" (process
+  kept running); `p` showed PAUSED; Network showed the missing-iproute2 error, then data
+  after installing it; `q` restored the terminal. Screens were captured with `tmux
+  capture-pane -e` and checked as images. Not verified: mouse in a real terminal (unit
+  tests only), Ubuntu, terminals other than tmux.
 
 ### 2026-12-21 — Corrected stale entries in this file
 - Architecture and Technical decisions now list `ratatui` and every `libc` use; they

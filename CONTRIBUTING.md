@@ -18,8 +18,9 @@ Thank you for considering contributing to `syskit`. All contributors and maintai
 ## Project Layout
 
 * `src/main.rs` — CLI definition (clap), dispatch, `--json` output selection, exit codes and the confirmation prompt.
-* `src/<module>.rs` — One file per module (`system`, `disk`, `network`, `services`, `logs`, `maintenance`, `security`): data collection, pure `parse_*` functions and the report's `Display` impl.
-* `src/ui.rs` — The terminal dashboard (ratatui). Each tab shows a module report's `Display` text, so it never duplicates data code.
+* `src/<module>.rs` — One file per module (`system`, `processes`, `disk`, `network`, `services`, `logs`, `maintenance`, `security`): data collection, pure `parse_*` functions and the report's `Display` impl.
+* `src/metrics.rs` — Live CPU, network and process sampling for the dashboard.
+* `src/ui/` — The terminal dashboard (ratatui): `app.rs` holds the state and key handling and never touches the system, `page.rs` turns module reports into tables, `view.rs` draws, `mod.rs` runs the event loop and the background work.
 * `src/exec.rs` — The only place external tools are started: explicit argv, never a shell, `LC_ALL=C`.
 * `src/format.rs` — Shared formatting (bytes, durations, UTC times, aligned tables).
 * `tests/cli.rs` — Integration tests that run the built binary.
@@ -33,6 +34,7 @@ Run a command from the checkout:
 ```sh
 cargo run -- system info
 cargo run -- --json disk usage
+cargo run -- processes list --sort memory
 cargo run -- ui
 ```
 
@@ -59,7 +61,8 @@ CI runs the same checks, lints the man page, then builds and install-tests the `
 1. Add the collection function and a report struct that implements `serde::Serialize` and `std::fmt::Display` to the module's file.
 2. Keep parsing in pure `parse_*` functions and unit-test them with fixture strings from the real tool.
 3. Wire the command into `src/main.rs` and add an integration test to `tests/cli.rs`.
-4. Document it in `man/syskit.1`; a test fails when a command listed by `--help` is missing from the man page.
+4. To show it in the dashboard, add a table builder to `src/ui/page.rs` and test key handling in `src/ui/app.rs` and drawing with ratatui's `TestBackend` in `src/ui/view.rs`.
+5. Document it in `man/syskit.1`; a test fails when a command listed by `--help` is missing from the man page.
 
 ## Reporting Bugs
 
