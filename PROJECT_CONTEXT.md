@@ -11,7 +11,7 @@ Priorities, in order: correctness, safety, maintainability, then feature count.
 
 ## Current stage
 
-**0.2.0 released (phases 1–12). Phase 13 (live dashboard, `processes` module) done on master, unreleased.** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
+**0.2.0 released (phases 1–12). Phase 13 (live dashboard, `processes` module) done on master. Phase 14: 0.3.0 prepared (version, changelog, package verified); not yet tagged or released.** Tag `v0.2.0`, GitHub release with the amd64 `.deb` and `SHA256SUMS`: https://github.com/emirfaruktopal/syskit/releases/tag/v0.2.0 (0.1.0: tag `v0.1.0`).
 
 | Feature | Status |
 |---|---|
@@ -288,6 +288,7 @@ update this file.
 12. ~~Release 0.2.0.~~ Done.
 13. ~~Live dashboard: Overview graphs and health, background loading, auto refresh,
     filter/sort/details, mouse, help, `processes` module and process termination.~~ Done.
+14. Release 0.3.0. Prepared; tag `v0.3.0` and GitHub release still to do.
 
 MVP = phases 1–7 (read-only) plus packaging.
 
@@ -338,6 +339,20 @@ MVP = phases 1–7 (read-only) plus packaging.
   attached to the GitHub release; CI does not publish releases itself.
 
 ## Development history
+
+### 2026-12-22 — Phase 14 (part): 0.3.0 release preparation
+- Version 0.3.0 in `Cargo.toml`/`Cargo.lock`, man page header and a new
+  `packaging/changelog` entry (live dashboard, tables, background loading, process
+  termination, `processes list`); README release note updated.
+- Verification: CI run 51043525566 on `0a09802` (phase 13) passed. `cargo fmt --check`,
+  `cargo clippy --locked --all-targets -D warnings` clean; `cargo test --locked` 112
+  passed (85 unit, 27 integration) on CachyOS; `groff -man -ww` no warnings.
+  `scripts/build-deb.sh` in `rust:1-bookworm` built `syskit_0.3.0_amd64.deb` (about
+  660 KB, `Depends: libc6 (>= 2.34)`); lintian on Debian 12 reports no tags; installed in
+  `debian:bookworm`: `--version` 0.3.0, `processes list` ran as `nobody`, packaged
+  changelog and man page are 0.3.0, bare `syskit` without a terminal exits 2, `syskit ui`
+  exits 1, `dpkg -r` removed `/usr/bin/syskit`. Not run: CI for this commit (not
+  pushed), Ubuntu install.
 
 ### 2026-12-22 — Phase 13: live dashboard and processes module
 - Rewrote the UI (`src/ui.rs` became `src/ui/` with `mod.rs`, `app.rs`, `page.rs`,

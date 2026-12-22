@@ -1,6 +1,6 @@
 [package]
 name = "syskit"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Linux system administration toolkit"
 license = "MIT"

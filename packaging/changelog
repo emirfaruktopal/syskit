@@ -1,3 +1,18 @@
+syskit (0.3.0) unstable; urgency=medium
+
+  * Live dashboard: Overview tab with CPU, memory, load and network
+    graphs, the fullest filesystems, the busiest processes and a health
+    list of problems (failed services, full disks, high memory or load,
+    pending reboot).
+  * Tables for processes, services, logs, disks, ports, updates and
+    security checks: filter, sort by column, show every field of a row.
+  * Data is loaded in the background and refreshed automatically; p
+    pauses live values. Mouse support and a help overlay.
+  * Terminate a process from the dashboard after confirmation.
+  * New command: syskit processes list [--sort cpu|memory] [-n N].
+
+ -- Emir <linuxgundem@protonmail.com>  Tue, 22 Dec 2026 11:18:37 +0000
+
 syskit (0.2.0) unstable; urgency=medium
 
   * Terminal dashboard: syskit ui, or syskit without arguments in a
